@@ -36,6 +36,7 @@ public class SecurityConfig {
                     "/api/auth/**",
                     "/api/contacto",
                     "/api/config/**",
+                    "/api/telegram/webhook",
                     "/h2-console/**",
                     "/error"
                 ).permitAll()
@@ -43,7 +44,8 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/gastos/**",
                     "/api/recetas/**",
-                    "/api/pagos/**"
+                    "/api/pagos/**",
+                    "/api/telegram/**"
                 ).hasAnyRole("PRO", "ADMIN")
                 .requestMatchers(
                     "/api/nevera/**",

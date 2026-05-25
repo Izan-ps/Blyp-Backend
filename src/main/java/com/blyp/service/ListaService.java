@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -85,14 +86,15 @@ public class ListaService {
                 .map(nevera -> productoNeveraRepository.findByNeveraId(nevera.getId())
                         .stream()
                         .filter(p -> {
-                            int minimo = p.getStockMinimo() != null ? p.getStockMinimo() : 1;
-                            return p.getCantidad() <= minimo;
+                            BigDecimal minimo = BigDecimal.valueOf(p.getStockMinimo() != null ? p.getStockMinimo() : 1);
+                            return p.getCantidad().compareTo(minimo) <= 0;
                         })
                         .map(p -> {
-                            int minimo = p.getStockMinimo() != null ? p.getStockMinimo() : 1;
+                            BigDecimal minimo = BigDecimal.valueOf(p.getStockMinimo() != null ? p.getStockMinimo() : 1);
+                            BigDecimal necesita = minimo.subtract(p.getCantidad()).add(BigDecimal.ONE);
                             return Map.<String, Object>of(
                                     "nombre", p.getNombre(),
-                                    "cantidad", minimo - p.getCantidad() + 1
+                                    "cantidad", necesita.stripTrailingZeros().toPlainString()
                             );
                         })
                         .toList())

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,7 +41,7 @@ public class NeveraService {
         Nevera nevera = obtenerOCrearNevera(email);
         return productoRepository.findByNeveraId(nevera.getId())
                 .stream()
-                .map(p -> new ProductoNeveraDto(p.getId(), p.getNombre(), p.getCantidad(), p.getCategoria(), p.getCodigoBarras(), p.getStockMinimo()))
+                .map(p -> new ProductoNeveraDto(p.getId(), p.getNombre(), p.getCantidad(), p.getCategoria(), p.getCodigoBarras(), p.getStockMinimo(), p.getPrecioUnidad()))
                 .toList();
     }
 
@@ -53,9 +54,10 @@ public class NeveraService {
 
         if (existente.isPresent()) {
             ProductoNevera producto = existente.get();
-            producto.setCantidad(producto.getCantidad() + request.getCantidad());
+            producto.setCantidad(producto.getCantidad().add(request.getCantidad()));
+            if (request.getPrecioUnidad() != null) producto.setPrecioUnidad(request.getPrecioUnidad());
             ProductoNevera guardado = productoRepository.save(producto);
-            return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo());
+            return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo(), guardado.getPrecioUnidad());
         }
 
         ProductoNevera producto = new ProductoNevera();
@@ -64,9 +66,10 @@ public class NeveraService {
         producto.setCantidad(request.getCantidad());
         producto.setCategoria(request.getCategoria());
         producto.setCodigoBarras(request.getCodigoBarras());
+        if (request.getPrecioUnidad() != null) producto.setPrecioUnidad(request.getPrecioUnidad());
 
         ProductoNevera guardado = productoRepository.save(producto);
-        return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo());
+        return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo(), guardado.getPrecioUnidad());
     }
 
     @Transactional
@@ -76,29 +79,33 @@ public class NeveraService {
 
         verificarPropietario(producto, email);
 
-        Integer cantidadAnterior = producto.getCantidad();
+        BigDecimal cantidadAnterior = producto.getCantidad();
         if (request.getNombre() != null) producto.setNombre(request.getNombre());
         if (request.getCategoria() != null) producto.setCategoria(request.getCategoria());
         producto.setCantidad(request.getCantidad());
         producto.setStockMinimo(request.getStockMinimo());
+        if (request.getPrecioUnidad() != null) producto.setPrecioUnidad(request.getPrecioUnidad());
 
         ProductoNevera guardado = productoRepository.save(producto);
 
         Integer minimo = guardado.getStockMinimo();
-        if (minimo != null && guardado.getCantidad() <= minimo && guardado.getCantidad() < cantidadAnterior) {
+        if (minimo != null
+                && guardado.getCantidad().compareTo(BigDecimal.valueOf(minimo)) <= 0
+                && guardado.getCantidad().compareTo(cantidadAnterior) < 0) {
             Usuario usuario = guardado.getNevera().getUsuario();
-            String texto = "Stock bajo: solo " + guardado.getCantidad() + " ud"
-                    + (guardado.getCantidad() != 1 ? "s" : "") + " de " + guardado.getNombre() + ".";
+            String cantStr = guardado.getCantidad().stripTrailingZeros().toPlainString();
+            String texto = "Stock bajo: solo " + cantStr + " ud"
+                    + (guardado.getCantidad().compareTo(BigDecimal.ONE) != 0 ? "s" : "") + " de " + guardado.getNombre() + ".";
             mensajeService.crear(usuario, texto, "warning");
         }
 
-        return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo());
+        return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo(), guardado.getPrecioUnidad());
     }
 
     public java.util.Optional<ProductoNeveraDto> buscarPorCodigoBarras(String email, String codigo) {
         Nevera nevera = obtenerOCrearNevera(email);
         return productoRepository.findByNeveraIdAndCodigoBarras(nevera.getId(), codigo)
-                .map(p -> new ProductoNeveraDto(p.getId(), p.getNombre(), p.getCantidad(), p.getCategoria(), p.getCodigoBarras(), p.getStockMinimo()));
+                .map(p -> new ProductoNeveraDto(p.getId(), p.getNombre(), p.getCantidad(), p.getCategoria(), p.getCodigoBarras(), p.getStockMinimo(), p.getPrecioUnidad()));
     }
 
     @Transactional

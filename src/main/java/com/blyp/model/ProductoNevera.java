@@ -1,6 +1,7 @@
 package com.blyp.model;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Entity
@@ -18,8 +19,8 @@ public class ProductoNevera {
     @Column(nullable = false, length = 255)
     private String nombre;
 
-    @Column(nullable = false)
-    private int cantidad = 1;
+    @Column(nullable = false, precision = 10, scale = 4)
+    private BigDecimal cantidad = BigDecimal.ONE;
 
     @Column(length = 100)
     private String categoria;
@@ -30,6 +31,9 @@ public class ProductoNevera {
     @Column(name = "stock_minimo")
     private Integer stockMinimo;
 
+    @Column(name = "precio_unidad", precision = 10, scale = 4)
+    private BigDecimal precioUnidad;
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
@@ -39,8 +43,8 @@ public class ProductoNevera {
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre; }
 
-    public int getCantidad() { return cantidad; }
-    public void setCantidad(int cantidad) { this.cantidad = cantidad; }
+    public BigDecimal getCantidad() { return cantidad; }
+    public void setCantidad(BigDecimal cantidad) { this.cantidad = cantidad; }
 
     public String getCategoria() { return categoria; }
     public void setCategoria(String categoria) { this.categoria = categoria; }
@@ -50,4 +54,7 @@ public class ProductoNevera {
 
     public Integer getStockMinimo() { return stockMinimo; }
     public void setStockMinimo(Integer stockMinimo) { this.stockMinimo = stockMinimo; }
+
+    public BigDecimal getPrecioUnidad() { return precioUnidad; }
+    public void setPrecioUnidad(BigDecimal precioUnidad) { this.precioUnidad = precioUnidad; }
 }
