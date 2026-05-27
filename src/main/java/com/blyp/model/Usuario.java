@@ -39,6 +39,12 @@ public class Usuario implements UserDetails {
     @Column(name = "has2fa", nullable = false)
     private boolean has2fa = false;
 
+    @Column(name = "stripe_customer_id", length = 100)
+    private String stripeCustomerId;
+
+    @Column(name = "stripe_subscription_id", length = 100)
+    private String stripeSubscriptionId;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
@@ -84,4 +90,10 @@ public class Usuario implements UserDetails {
 
     public boolean isHas2fa() { return has2fa; }
     public void setHas2fa(boolean has2fa) { this.has2fa = has2fa; }
+
+    public String getStripeCustomerId() { return stripeCustomerId; }
+    public void setStripeCustomerId(String stripeCustomerId) { this.stripeCustomerId = stripeCustomerId; }
+
+    public String getStripeSubscriptionId() { return stripeSubscriptionId; }
+    public void setStripeSubscriptionId(String id) { this.stripeSubscriptionId = id; }
 }
