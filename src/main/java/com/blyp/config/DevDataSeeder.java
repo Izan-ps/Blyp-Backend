@@ -29,7 +29,7 @@ public class DevDataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         String email = "a@gmail.com";
-        Role rolDeseado = Role.ROLE_USER;
+        Role rolDeseado = Role.ROLE_PRO;
 
         usuarioRepository.findByEmail(email).ifPresentOrElse(u -> {
             u.setRole(rolDeseado);

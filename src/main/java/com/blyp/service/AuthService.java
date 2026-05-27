@@ -46,6 +46,7 @@ public class AuthService {
         this.emailService         = emailService;
     }
 
+    /** Crea un nuevo usuario no verificado y envía un código de verificación de 6 dígitos al email. */
     @Transactional
     public void register(RegisterRequest request) {
         if (usuarioRepository.existsByEmail(request.getEmail())) {
@@ -63,6 +64,7 @@ public class AuthService {
         enviarNuevoCodigo(usuario);
     }
 
+    /** Valida el código de verificación de email y devuelve un JWT si es correcto. */
     @Transactional
     public AuthResponse verificarEmail(String email, String codigo) {
         Usuario usuario = usuarioRepository.findByEmail(email)
@@ -93,6 +95,7 @@ public class AuthService {
         return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
     }
 
+    /** Envía un nuevo código de verificación de email, invalidando los anteriores. */
     @Transactional
     public void reenviarVerificacion(String email) {
         Usuario usuario = usuarioRepository.findByEmail(email)
@@ -105,6 +108,7 @@ public class AuthService {
         enviarNuevoCodigo(usuario);
     }
 
+    /** Autentica las credenciales; devuelve un JWT o un indicador de 2FA pendiente si está activo. */
     @Transactional
     public Object login(LoginRequest request) {
         authenticationManager.authenticate(
@@ -132,6 +136,7 @@ public class AuthService {
         return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
     }
 
+    /** Valida el código de segundo factor y devuelve un JWT si es correcto. */
     @Transactional
     public AuthResponse verificar2fa(String email, String codigo) {
         Usuario usuario = usuarioRepository.findByEmail(email)

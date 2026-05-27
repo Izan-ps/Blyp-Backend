@@ -51,6 +51,7 @@ public class RecetasService {
                 .build();
     }
 
+    /** Genera una receta usando los ingredientes de la nevera del usuario y el texto libre recibido, mediante Groq LLM. */
     public Map<String, Object> generarReceta(String email, String mensaje) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,

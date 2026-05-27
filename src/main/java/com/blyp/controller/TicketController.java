@@ -8,6 +8,10 @@ import com.blyp.repository.TicketRepository;
 import com.blyp.repository.UsuarioRepository;
 import com.blyp.service.GastosService;
 import com.blyp.service.TicketAnalisisService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.Map;
 
+@Tag(name = "Tickets y gastos", description = "Análisis de tickets con IA, guardado de compras y consulta de gastos por período")
 @RestController
 @RequestMapping("/api/tickets")
 public class TicketController {
@@ -41,6 +46,12 @@ public class TicketController {
         this.planesConfig          = planesConfig;
     }
 
+    @Operation(summary = "Analizar ticket con IA", description = "Extrae productos, precios y tienda de una imagen o PDF usando Groq. Sujeto al límite mensual del plan (3 normal / 7 pro)")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Análisis completado con lista de items y tienda"),
+        @ApiResponse(responseCode = "400", description = "Imagen demasiado grande o formato inválido"),
+        @ApiResponse(responseCode = "429", description = "Límite mensual de lecturas de ticket alcanzado")
+    })
     @PostMapping("/analizar")
     public ResponseEntity<Map<String, Object>> analizar(
             @AuthenticationPrincipal UserDetails userDetails,
@@ -68,6 +79,8 @@ public class TicketController {
         return ResponseEntity.ok(ticketAnalisisService.analizarTicket(request.getImagenBase64()));
     }
 
+    @Operation(summary = "Guardar ticket analizado", description = "Persiste el ticket con sus items y calcula el total")
+    @ApiResponse(responseCode = "200", description = "Ticket guardado con id, total y fecha")
     @PostMapping
     public ResponseEntity<Map<String, Object>> guardar(
             @AuthenticationPrincipal UserDetails user,
@@ -75,6 +88,10 @@ public class TicketController {
         return ResponseEntity.ok(gastosService.guardarTicket(user.getUsername(), request));
     }
 
+    @Operation(summary = "Consultar gastos por período", description = "Devuelve total gastado, top 10 categorías y últimos 10 tickets del período indicado")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Resumen de gastos con categorías y tickets recientes")
+    })
     @GetMapping("/gastos")
     public ResponseEntity<Map<String, Object>> gastos(
             @AuthenticationPrincipal UserDetails user,

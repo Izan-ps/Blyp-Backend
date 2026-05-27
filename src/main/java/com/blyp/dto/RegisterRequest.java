@@ -7,17 +7,17 @@ import jakarta.validation.constraints.Size;
 
 public class RegisterRequest {
 
-    @NotBlank
-    @Size(min = 2, max = 50)
+    @NotBlank(message = "El nombre es obligatorio")
+    @Size(min = 2, max = 50, message = "El nombre debe tener entre 2 y 50 caracteres")
     private String nombre;
 
-    @NotBlank
-    @Email
-    @Size(max = 254)
+    @NotBlank(message = "El email es obligatorio")
+    @Email(message = "El formato del email no es válido")
+    @Size(max = 254, message = "El email no puede superar los 254 caracteres")
     private String email;
 
-    @NotBlank
-    @Size(min = 8, max = 128)
+    @NotBlank(message = "La contraseña es obligatoria")
+    @Size(min = 8, max = 128, message = "La contraseña debe tener entre 8 y 128 caracteres")
     @Pattern(
         regexp = "^(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z\\d]).+$",
         message = "La contraseña debe tener al menos una mayúscula, un número y un símbolo especial"

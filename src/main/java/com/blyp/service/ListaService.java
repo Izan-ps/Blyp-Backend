@@ -43,6 +43,7 @@ public class ListaService {
         this.productoNeveraRepository = productoNeveraRepository;
     }
 
+    /** Devuelve todas las listas del usuario ordenadas por fecha de modificación descendente. */
     public List<ListaDto> listar(String email) {
         Usuario usuario = getUsuario(email);
         return listaRepository.findByUsuarioIdOrderByUpdatedAtDesc(usuario.getId())
@@ -51,6 +52,7 @@ public class ListaService {
                 .toList();
     }
 
+    /** Crea una nueva lista de la compra con el nombre e ítems indicados. */
     @Transactional
     public ListaDto crear(String email, ListaRequest request) {
         Usuario usuario = getUsuario(email);
@@ -62,6 +64,7 @@ public class ListaService {
         return toDto(lista);
     }
 
+    /** Reemplaza el nombre y todos los ítems de una lista existente. */
     @Transactional
     public ListaDto editar(String email, UUID id, ListaRequest request) {
         Lista lista = listaRepository.findByIdAndUsuarioId(id, getUsuario(email).getId())
@@ -72,6 +75,7 @@ public class ListaService {
         return toDto(listaRepository.save(lista));
     }
 
+    /** Elimina una lista y todos sus ítems. */
     @Transactional
     public void eliminar(String email, UUID id) {
         Lista lista = listaRepository.findByIdAndUsuarioId(id, getUsuario(email).getId())
@@ -80,6 +84,7 @@ public class ListaService {
         listaRepository.delete(lista);
     }
 
+    /** Calcula la lista automática: productos cuya cantidad está en el mínimo configurado o por debajo. */
     public List<Map<String, Object>> listaAuto(String email) {
         Usuario usuario = getUsuario(email);
         return neveraRepository.findByUsuarioId(usuario.getId())

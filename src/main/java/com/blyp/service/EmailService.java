@@ -14,13 +14,14 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
 
-    @Value("${spring.mail.username}")
+    @Value("${app.mail.from:${spring.mail.username}}")
     private String from;
 
     public EmailService(JavaMailSender mailSender) {
         this.mailSender = mailSender;
     }
 
+    /** Envía el código de verificación de email al nuevo usuario. */
     public void enviarCodigoVerificacion(String destinatario, String nombre, String codigo) {
         log.info(">>> CÓDIGO VERIFICACIÓN para {} : {}", destinatario, codigo);
         try {
@@ -42,6 +43,7 @@ public class EmailService {
         }
     }
 
+    /** Envía el código de segundo factor (2FA) al email del usuario. */
     public void enviarCodigo2FA(String destinatario, String nombre, String codigo) {
         log.info(">>> CÓDIGO 2FA para {} : {}", destinatario, codigo);
         try {
@@ -63,6 +65,7 @@ public class EmailService {
         }
     }
 
+    /** Envía el código de verificación para cambio de contraseña al email del usuario. */
     public void enviarCodigoCambioPassword(String destinatario, String nombre, String codigo) {
         log.info(">>> CÓDIGO CAMBIO PASSWORD para {} : {}", destinatario, codigo);
         try {

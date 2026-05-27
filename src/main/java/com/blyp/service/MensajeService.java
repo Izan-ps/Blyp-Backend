@@ -23,6 +23,7 @@ public class MensajeService {
         this.usuarioRepository = usuarioRepository;
     }
 
+    /** Devuelve todos los mensajes del usuario ordenados por fecha descendente. */
     public List<MensajeDto> listar(String email) {
         Usuario usuario = getUsuario(email);
         return mensajeRepository.findByUsuarioIdOrderByFechaDesc(usuario.getId())
@@ -31,6 +32,7 @@ public class MensajeService {
                 .toList();
     }
 
+    /** Elimina un mensaje verificando que pertenece al usuario que hace la petición. */
     public void eliminar(String email, UUID id) {
         Usuario usuario = getUsuario(email);
         Mensaje mensaje = mensajeRepository.findByIdAndUsuarioId(id, usuario.getId())
@@ -38,6 +40,7 @@ public class MensajeService {
         mensajeRepository.delete(mensaje);
     }
 
+    /** Crea un mensaje interno del sistema (p.ej. aviso de stock bajo) para el usuario indicado. */
     public void crear(Usuario usuario, String texto, String tipo) {
         Mensaje mensaje = new Mensaje();
         mensaje.setUsuario(usuario);

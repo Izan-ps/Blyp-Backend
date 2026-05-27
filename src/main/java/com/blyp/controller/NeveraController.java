@@ -3,6 +3,10 @@ package com.blyp.controller;
 import com.blyp.dto.ProductoNeveraDto;
 import com.blyp.dto.ProductoRequest;
 import com.blyp.service.NeveraService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
+@Tag(name = "Nevera", description = "Inventario de la nevera del usuario autenticado")
 @RestController
 @RequestMapping("/api")
 public class NeveraController {
@@ -23,11 +28,18 @@ public class NeveraController {
         this.neveraService = neveraService;
     }
 
+    @Operation(summary = "Listar productos de la nevera")
+    @ApiResponse(responseCode = "200", description = "Lista de productos")
     @GetMapping("/nevera")
     public ResponseEntity<List<ProductoNeveraDto>> listar(@AuthenticationPrincipal UserDetails user) {
         return ResponseEntity.ok(neveraService.listarProductos(user.getUsername()));
     }
 
+    @Operation(summary = "Añadir producto", description = "Si el producto ya existe (mismo nombre), incrementa la cantidad en lugar de duplicarlo")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Producto añadido o cantidad incrementada"),
+        @ApiResponse(responseCode = "400", description = "Datos inválidos")
+    })
     @PostMapping("/nevera/productos")
     public ResponseEntity<ProductoNeveraDto> añadir(
             @AuthenticationPrincipal UserDetails user,
@@ -36,6 +48,12 @@ public class NeveraController {
                 .body(neveraService.añadirProducto(user.getUsername(), request));
     }
 
+    @Operation(summary = "Editar producto", description = "Actualiza nombre, cantidad, categoría o stock mínimo del producto indicado")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Producto actualizado"),
+        @ApiResponse(responseCode = "404", description = "Producto no encontrado"),
+        @ApiResponse(responseCode = "403", description = "El producto no pertenece al usuario")
+    })
     @PatchMapping("/nevera/productos/{id}")
     public ResponseEntity<ProductoNeveraDto> editar(
             @AuthenticationPrincipal UserDetails user,
@@ -44,6 +62,11 @@ public class NeveraController {
         return ResponseEntity.ok(neveraService.editarProducto(user.getUsername(), id, request));
     }
 
+    @Operation(summary = "Eliminar producto")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Producto eliminado"),
+        @ApiResponse(responseCode = "404", description = "Producto no encontrado")
+    })
     @DeleteMapping("/nevera/productos/{id}")
     public ResponseEntity<Void> eliminar(
             @AuthenticationPrincipal UserDetails user,
@@ -52,6 +75,11 @@ public class NeveraController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Buscar producto por código de barras", description = "Comprueba primero en la nevera del usuario; si no lo encuentra, consulta Open Food Facts")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Datos del producto"),
+        @ApiResponse(responseCode = "404", description = "Producto no encontrado en ninguna fuente")
+    })
     @GetMapping("/productos/barcode/{code}")
     public ResponseEntity<?> buscarPorBarcode(
             @AuthenticationPrincipal UserDetails user,

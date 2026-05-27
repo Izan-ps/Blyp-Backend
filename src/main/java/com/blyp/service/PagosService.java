@@ -41,6 +41,7 @@ public class PagosService {
         this.usuarioRepository = usuarioRepository;
     }
 
+    /** Crea una sesión de Stripe Checkout para la suscripción Pro y devuelve la URL de redirección. */
     public String crearSesion(String email) throws Exception {
         validarConfigStripe();
         Stripe.apiKey = stripeSecretKey;
@@ -70,6 +71,7 @@ public class PagosService {
         return session.getUrl();
     }
 
+    /** Cancela la suscripción activa en Stripe y revierte el rol del usuario a ROLE_USER. */
     @Transactional
     public void cancelarSuscripcion(String email) throws Exception {
         validarConfigStripe();
@@ -88,6 +90,7 @@ public class PagosService {
         usuarioRepository.save(usuario);
     }
 
+    /** Valida la firma del webhook de Stripe y procesa los eventos checkout.session.completed y customer.subscription.deleted. */
     @Transactional
     public void procesarWebhook(String payload, String sigHeader) {
         if (webhookSecret.isBlank()) {
@@ -107,8 +110,9 @@ public class PagosService {
 
         switch (event.getType()) {
             case "checkout.session.completed" -> {
-                Session session = (Session) event.getData().getObject();
-                if (session == null) { log.warn("[Stripe webhook] session null"); break; }
+                if (!(event.getDataObjectDeserializer().getObject().orElse(null) instanceof Session session)) {
+                    log.warn("[Stripe webhook] session null o tipo inesperado"); break;
+                }
                 String email = session.getMetadata() != null
                         ? session.getMetadata().getOrDefault("blyp_email", "") : "";
                 if (email.isBlank() && session.getCustomerEmail() != null) email = session.getCustomerEmail();
@@ -125,8 +129,7 @@ public class PagosService {
                 }, () -> log.warn("[Stripe webhook] Usuario no encontrado: {}", emailFinal));
             }
             case "customer.subscription.deleted" -> {
-                Subscription sub = (Subscription) event.getData().getObject();
-                if (sub == null) break;
+                if (!(event.getDataObjectDeserializer().getObject().orElse(null) instanceof Subscription sub)) break;
                 log.info("[Stripe webhook] subscription.deleted id={}", sub.getId());
                 usuarioRepository.findByStripeSubscriptionId(sub.getId()).ifPresent(u -> {
                     u.setRole(Role.ROLE_USER);

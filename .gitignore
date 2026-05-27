@@ -38,3 +38,4 @@ build/
 
 ### Variables de entorno — NUNCA subir ###
 .env
+.env.prod

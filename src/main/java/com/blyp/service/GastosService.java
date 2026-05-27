@@ -31,6 +31,7 @@ public class GastosService {
         this.usuarioRepository   = usuarioRepository;
     }
 
+    /** Guarda un ticket con sus ítems y devuelve el total calculado. */
     @Transactional
     public Map<String, Object> guardarTicket(String email, GuardarTicketRequest request) {
         Usuario usuario = getUsuario(email);
@@ -56,6 +57,7 @@ public class GastosService {
         return Map.of("id", ticket.getId(), "total", total, "fecha", ticket.getFecha());
     }
 
+    /** Devuelve el resumen de gastos del período indicado ("mes" o "año"): total, top 10 categorías y últimos 10 tickets. */
     public Map<String, Object> getGastos(String email, String periodo) {
         Usuario usuario = getUsuario(email);
 

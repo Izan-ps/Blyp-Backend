@@ -79,6 +79,7 @@ public class TelegramService {
         this.restClient               = RestClient.builder().build();
     }
 
+    /** Genera un código de vinculación de 6 caracteres con validez de 15 minutos. */
     public String generarCodigoVinculacion(String email) {
         Usuario usuario = usuarioRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
@@ -90,18 +91,21 @@ public class TelegramService {
         return codigo;
     }
 
+    /** Devuelve true si el usuario tiene una cuenta de Telegram vinculada. */
     public boolean tieneCuentaVinculada(String email) {
         return usuarioRepository.findByEmail(email)
                 .map(u -> telegramCuentaRepository.existsByUsuarioId(u.getId()))
                 .orElse(false);
     }
 
+    /** Elimina la vinculación de Telegram del usuario indicado. */
     public void desvincular(String email) {
         usuarioRepository.findByEmail(email).ifPresent(u ->
                 telegramCuentaRepository.findByUsuarioId(u.getId())
                         .ifPresent(telegramCuentaRepository::delete));
     }
 
+    /** Procesa un update de Telegram: transcribe el audio si es necesario, detecta la intención y ejecuta la acción correspondiente. */
     public void procesarUpdate(Map<String, Object> update) {
         Map<?, ?> message = (Map<?, ?>) update.get("message");
         if (message == null) return;
@@ -578,6 +582,7 @@ public class TelegramService {
         return whole == 0 ? fracStr : whole + " " + fracStr;
     }
 
+    /** Envía un mensaje de texto al chat de Telegram indicado mediante la Bot API. */
     public void enviarMensaje(String chatId, String texto) {
         try {
             restClient.post()

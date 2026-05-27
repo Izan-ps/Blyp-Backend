@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 
 public class TicketAnalisisRequest {
 
-    @NotBlank
+    @NotBlank(message = "La imagen no puede estar vacía")
     private String imagenBase64;
 
     public String getImagenBase64() { return imagenBase64; }

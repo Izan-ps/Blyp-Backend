@@ -1,6 +1,10 @@
 package com.blyp.controller;
 
 import com.blyp.dto.ContactRequest;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +15,7 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.web.bind.annotation.*;
 
+@Tag(name = "Contacto", description = "Formulario de contacto: envía el mensaje al email de administración o lo registra en logs")
 @RestController
 public class ContactController {
 
@@ -22,6 +27,9 @@ public class ContactController {
     @Value("${spring.mail.username:}")
     private String adminEmail;
 
+    @SecurityRequirements
+    @Operation(summary = "Enviar mensaje de contacto", description = "En producción envía un email al administrador; en desarrollo registra el mensaje en los logs")
+    @ApiResponse(responseCode = "200", description = "Mensaje recibido y procesado")
     @PostMapping("/api/contacto")
     public ResponseEntity<Void> contacto(@Valid @RequestBody ContactRequest req) {
         if (mailSender != null && !adminEmail.isBlank()) {

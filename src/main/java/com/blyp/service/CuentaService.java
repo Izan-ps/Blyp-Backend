@@ -34,11 +34,13 @@ public class CuentaService {
         this.emailService         = emailService;
     }
 
+    /** Devuelve el DTO de perfil del usuario con el email indicado. */
     public PerfilDto getPerfil(String email) {
         Usuario u = getUsuario(email);
         return new PerfilDto(u.getNombre(), u.getEmail(), u.getCreatedAt(), u.isPro(), u.isHas2fa());
     }
 
+    /** Alterna el estado del 2FA del usuario y devuelve el nuevo estado. */
     @Transactional
     public boolean toggle2fa(String email) {
         Usuario usuario = getUsuario(email);
@@ -47,6 +49,7 @@ public class CuentaService {
         return usuario.isHas2fa();
     }
 
+    /** Envía un código de 6 dígitos al email del usuario para autorizar el cambio de contraseña. */
     @Transactional
     public void solicitarCambioPassword(String email) {
         Usuario usuario = getUsuario(email);
@@ -59,6 +62,7 @@ public class CuentaService {
         emailService.enviarCodigoCambioPassword(email, usuario.getNombre(), codigo);
     }
 
+    /** Valida el código recibido y actualiza el hash de la contraseña. */
     @Transactional
     public void cambiarPassword(String email, String codigo, String nuevaPassword) {
         Usuario usuario = getUsuario(email);
@@ -80,6 +84,7 @@ public class CuentaService {
         usuarioRepository.save(usuario);
     }
 
+    /** Elimina permanentemente el usuario y todos sus registros de verificación. */
     @Transactional
     public void eliminarCuenta(String email) {
         Usuario usuario = getUsuario(email);

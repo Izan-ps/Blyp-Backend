@@ -37,6 +37,7 @@ public class NeveraService {
         this.mensajeService    = mensajeService;
     }
 
+    /** Devuelve todos los productos de la nevera del usuario, creándola si aún no existe. */
     public List<ProductoNeveraDto> listarProductos(String email) {
         Nevera nevera = obtenerOCrearNevera(email);
         return productoRepository.findByNeveraId(nevera.getId())
@@ -45,6 +46,7 @@ public class NeveraService {
                 .toList();
     }
 
+    /** Añade un producto o incrementa su cantidad si ya existe uno con el mismo nombre. */
     @Transactional
     public ProductoNeveraDto añadirProducto(String email, ProductoRequest request) {
         Nevera nevera = obtenerOCrearNevera(email);
@@ -72,6 +74,7 @@ public class NeveraService {
         return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo(), guardado.getPrecioUnidad());
     }
 
+    /** Actualiza los campos del producto y genera un aviso de stock bajo si la cantidad cae por debajo del mínimo. */
     @Transactional
     public ProductoNeveraDto editarProducto(String email, UUID productoId, ProductoRequest request) {
         ProductoNevera producto = productoRepository.findById(productoId)
@@ -102,12 +105,14 @@ public class NeveraService {
         return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo(), guardado.getPrecioUnidad());
     }
 
+    /** Busca un producto por código de barras en la nevera del usuario; devuelve vacío si no existe. */
     public java.util.Optional<ProductoNeveraDto> buscarPorCodigoBarras(String email, String codigo) {
         Nevera nevera = obtenerOCrearNevera(email);
         return productoRepository.findByNeveraIdAndCodigoBarras(nevera.getId(), codigo)
                 .map(p -> new ProductoNeveraDto(p.getId(), p.getNombre(), p.getCantidad(), p.getCategoria(), p.getCodigoBarras(), p.getStockMinimo(), p.getPrecioUnidad()));
     }
 
+    /** Elimina un producto de la nevera verificando previamente que pertenece al usuario. */
     @Transactional
     public void eliminarProducto(String email, UUID productoId) {
         ProductoNevera producto = productoRepository.findById(productoId)

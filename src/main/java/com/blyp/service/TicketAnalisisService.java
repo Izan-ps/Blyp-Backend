@@ -146,6 +146,7 @@ public class TicketAnalisisService {
                 .build();
     }
 
+    /** Extrae productos, precios y nombre de tienda de una imagen o PDF de ticket codificado en base64, usando Groq. */
     public Map<String, Object> analizarTicket(String imagenBase64) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,

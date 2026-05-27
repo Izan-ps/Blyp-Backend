@@ -10,10 +10,10 @@ import java.util.List;
 public class ListaRequest {
 
     @NotBlank(message = "El nombre no puede estar vacío")
-    @Size(max = 255)
+    @Size(max = 255, message = "El nombre no puede superar los 255 caracteres")
     private String nombre;
 
-    @NotNull
+    @NotNull(message = "La lista de ítems no puede ser nula")
     @Valid
     private List<ItemRequest> items;
 

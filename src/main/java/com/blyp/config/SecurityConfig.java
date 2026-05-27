@@ -40,7 +40,10 @@ public class SecurityConfig {
                     "/api/telegram/webhook",
                     "/api/pagos/webhook",
                     "/h2-console/**",
-                    "/error"
+                    "/error",
+                    "/swagger-ui/**",
+                    "/swagger-ui.html",
+                    "/v3/api-docs/**"
                 ).permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(
