@@ -23,7 +23,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
-public class RecetasService {
+public class RecetasService implements com.blyp.application.port.in.RecetasUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(RecetasService.class);
 

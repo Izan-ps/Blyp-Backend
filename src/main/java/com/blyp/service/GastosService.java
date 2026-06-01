@@ -17,7 +17,7 @@ import java.time.LocalDate;
 import java.util.*;
 
 @Service
-public class GastosService {
+public class GastosService implements com.blyp.application.port.in.GastosUseCase {
 
     private final TicketRepository ticketRepository;
     private final ItemTicketRepository itemTicketRepository;

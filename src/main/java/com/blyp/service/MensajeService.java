@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
-public class MensajeService {
+public class MensajeService implements com.blyp.application.port.in.MensajeUseCase {
 
     private final MensajeRepository mensajeRepository;
     private final UsuarioRepository usuarioRepository;

@@ -6,8 +6,8 @@ import com.blyp.dto.TicketAnalisisRequest;
 import com.blyp.model.Usuario;
 import com.blyp.repository.TicketRepository;
 import com.blyp.repository.UsuarioRepository;
-import com.blyp.service.GastosService;
-import com.blyp.service.TicketAnalisisService;
+import com.blyp.application.port.in.GastosUseCase;
+import com.blyp.application.port.in.TicketUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -28,14 +28,14 @@ import java.util.Map;
 @RequestMapping("/api/tickets")
 public class TicketController {
 
-    private final TicketAnalisisService ticketAnalisisService;
-    private final GastosService gastosService;
+    private final TicketUseCase ticketAnalisisService;
+    private final GastosUseCase gastosService;
     private final TicketRepository ticketRepository;
     private final UsuarioRepository usuarioRepository;
     private final PlanesConfig planesConfig;
 
-    public TicketController(TicketAnalisisService ticketAnalisisService,
-                            GastosService gastosService,
+    public TicketController(TicketUseCase ticketAnalisisService,
+                            GastosUseCase gastosService,
                             TicketRepository ticketRepository,
                             UsuarioRepository usuarioRepository,
                             PlanesConfig planesConfig) {

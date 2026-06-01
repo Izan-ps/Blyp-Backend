@@ -1,6 +1,6 @@
 package com.blyp.controller;
 
-import com.blyp.service.RecetasService;
+import com.blyp.application.port.in.RecetasUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -17,9 +17,9 @@ import java.util.Map;
 @RequestMapping("/api/recetas")
 public class RecetasController {
 
-    private final RecetasService recetasService;
+    private final RecetasUseCase recetasService;
 
-    public RecetasController(RecetasService recetasService) {
+    public RecetasController(RecetasUseCase recetasService) {
         this.recetasService = recetasService;
     }
 

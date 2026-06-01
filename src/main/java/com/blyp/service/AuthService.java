@@ -21,7 +21,7 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
 @Service
-public class AuthService {
+public class AuthService implements com.blyp.application.port.in.AuthUseCase {
 
     private final UsuarioRepository usuarioRepository;
     private final VerificacionEmailRepository verificacionRepository;
@@ -72,7 +72,7 @@ public class AuthService {
 
         if (usuario.isVerificado()) {
             String token = jwtService.generarToken(usuario);
-            return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
+            return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro(), usuario.getRole() == com.blyp.model.Role.ROLE_ADMIN);
         }
 
         VerificacionEmail v = verificacionRepository
@@ -92,7 +92,7 @@ public class AuthService {
         usuarioRepository.save(usuario);
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
+        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro(), usuario.getRole() == com.blyp.model.Role.ROLE_ADMIN);
     }
 
     /** Envía un nuevo código de verificación de email, invalidando los anteriores. */
@@ -133,7 +133,7 @@ public class AuthService {
         }
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
+        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro(), usuario.getRole() == com.blyp.model.Role.ROLE_ADMIN);
     }
 
     /** Valida el código de segundo factor y devuelve un JWT si es correcto. */
@@ -157,7 +157,7 @@ public class AuthService {
         verificacionRepository.save(v);
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
+        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro(), usuario.getRole() == com.blyp.model.Role.ROLE_ADMIN);
     }
 
     private void enviarNuevoCodigo(Usuario usuario) {

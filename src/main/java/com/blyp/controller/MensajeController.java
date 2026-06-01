@@ -1,7 +1,7 @@
 package com.blyp.controller;
 
 import com.blyp.dto.MensajeDto;
-import com.blyp.service.MensajeService;
+import com.blyp.application.port.in.MensajeUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -19,9 +19,9 @@ import java.util.UUID;
 @RequestMapping("/api/mensajes")
 public class MensajeController {
 
-    private final MensajeService mensajeService;
+    private final MensajeUseCase mensajeService;
 
-    public MensajeController(MensajeService mensajeService) {
+    public MensajeController(MensajeUseCase mensajeService) {
         this.mensajeService = mensajeService;
     }
 

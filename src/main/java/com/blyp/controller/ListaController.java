@@ -2,7 +2,7 @@ package com.blyp.controller;
 
 import com.blyp.dto.ListaDto;
 import com.blyp.dto.ListaRequest;
-import com.blyp.service.ListaService;
+import com.blyp.application.port.in.ListaUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -15,6 +15,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Tag(name = "Listas", description = "Listas de la compra del usuario: CRUD y lista automática calculada desde el stock de la nevera")
@@ -22,9 +23,9 @@ import java.util.UUID;
 @RequestMapping("/api/listas")
 public class ListaController {
 
-    private final ListaService listaService;
+    private final ListaUseCase listaService;
 
-    public ListaController(ListaService listaService) {
+    public ListaController(ListaUseCase listaService) {
         this.listaService = listaService;
     }
 
@@ -73,10 +74,32 @@ public class ListaController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "Lista automática", description = "Calcula dinámicamente qué productos hay que comprar según el stock mínimo configurado en la nevera")
-    @ApiResponse(responseCode = "200", description = "Productos por debajo del stock mínimo con cantidad a comprar")
+    @Operation(summary = "Lista automática", description = "Productos bajo stock mínimo + items añadidos manualmente desde la nevera")
+    @ApiResponse(responseCode = "200", description = "Lista mezclada: stock bajo + manuales")
     @GetMapping("/auto")
-    public ResponseEntity<?> listaAuto(@AuthenticationPrincipal UserDetails user) {
+    public ResponseEntity<List<Map<String, Object>>> listaAuto(@AuthenticationPrincipal UserDetails user) {
         return ResponseEntity.ok(listaService.listaAuto(user.getUsername()));
+    }
+
+    @Operation(summary = "Añadir item manual a la lista automática")
+    @ApiResponse(responseCode = "201", description = "Item añadido")
+    @PostMapping("/auto/items")
+    public ResponseEntity<Map<String, Object>> añadirItemAuto(
+            @AuthenticationPrincipal UserDetails user,
+            @RequestBody Map<String, Object> body) {
+        String nombre = (String) body.get("nombre");
+        int cantidad  = body.get("cantidad") instanceof Number n ? n.intValue() : 1;
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(listaService.añadirItemAuto(user.getUsername(), nombre, cantidad));
+    }
+
+    @Operation(summary = "Eliminar item manual de la lista automática")
+    @ApiResponse(responseCode = "204", description = "Item eliminado")
+    @DeleteMapping("/auto/items/{itemId}")
+    public ResponseEntity<Void> eliminarItemAuto(
+            @AuthenticationPrincipal UserDetails user,
+            @PathVariable UUID itemId) {
+        listaService.eliminarItemAuto(user.getUsername(), itemId);
+        return ResponseEntity.noContent().build();
     }
 }

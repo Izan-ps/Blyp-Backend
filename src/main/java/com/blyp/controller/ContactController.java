@@ -24,8 +24,11 @@ public class ContactController {
     @Autowired(required = false)
     private JavaMailSender mailSender;
 
-    @Value("${spring.mail.username:}")
+    @Value("${app.mail.admin:}")
     private String adminEmail;
+
+    @Value("${app.mail.from:}")
+    private String fromEmail;
 
     @SecurityRequirements
     @Operation(summary = "Enviar mensaje de contacto", description = "En producción envía un email al administrador; en desarrollo registra el mensaje en los logs")
@@ -35,6 +38,7 @@ public class ContactController {
         if (mailSender != null && !adminEmail.isBlank()) {
             try {
                 SimpleMailMessage msg = new SimpleMailMessage();
+                msg.setFrom(fromEmail.isBlank() ? adminEmail : fromEmail);
                 msg.setTo(adminEmail);
                 msg.setReplyTo(req.getEmail());
                 msg.setSubject("[Blyp Contacto] " + req.getAsunto());

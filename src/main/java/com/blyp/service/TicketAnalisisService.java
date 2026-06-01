@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 @Service
-public class TicketAnalisisService {
+public class TicketAnalisisService implements com.blyp.application.port.in.TicketUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(TicketAnalisisService.class);
 

@@ -1,5 +1,6 @@
 package com.blyp.dto;
 
+import com.blyp.model.ProductoNevera;
 import java.math.BigDecimal;
 import java.util.UUID;
 
@@ -30,4 +31,12 @@ public class ProductoNeveraDto {
     public String getCodigoBarras()  { return codigoBarras; }
     public Integer getStockMinimo()  { return stockMinimo; }
     public BigDecimal getPrecioUnidad() { return precioUnidad; }
+
+    public static ProductoNeveraDto desde(ProductoNevera p) {
+        return new ProductoNeveraDto(
+                p.getId(), p.getNombre(), p.getCantidad(),
+                p.getCategoria(), p.getCodigoBarras(),
+                p.getStockMinimo(), p.getPrecioUnidad()
+        );
+    }
 }

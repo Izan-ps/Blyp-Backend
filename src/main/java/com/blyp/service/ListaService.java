@@ -5,8 +5,10 @@ import com.blyp.dto.ItemRequest;
 import com.blyp.dto.ListaDto;
 import com.blyp.dto.ListaRequest;
 import com.blyp.model.ItemLista;
+import com.blyp.model.ItemListaAuto;
 import com.blyp.model.Lista;
 import com.blyp.model.Usuario;
+import com.blyp.repository.ItemListaAutoRepository;
 import com.blyp.repository.ItemListaRepository;
 import com.blyp.repository.ListaRepository;
 import com.blyp.repository.NeveraRepository;
@@ -18,26 +20,30 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
-public class ListaService {
+public class ListaService implements com.blyp.application.port.in.ListaUseCase {
 
     private final ListaRepository listaRepository;
     private final ItemListaRepository itemListaRepository;
+    private final ItemListaAutoRepository itemListaAutoRepository;
     private final UsuarioRepository usuarioRepository;
     private final NeveraRepository neveraRepository;
     private final ProductoNeveraRepository productoNeveraRepository;
 
     public ListaService(ListaRepository listaRepository,
                         ItemListaRepository itemListaRepository,
+                        ItemListaAutoRepository itemListaAutoRepository,
                         UsuarioRepository usuarioRepository,
                         NeveraRepository neveraRepository,
                         ProductoNeveraRepository productoNeveraRepository) {
         this.listaRepository          = listaRepository;
         this.itemListaRepository      = itemListaRepository;
+        this.itemListaAutoRepository  = itemListaAutoRepository;
         this.usuarioRepository        = usuarioRepository;
         this.neveraRepository         = neveraRepository;
         this.productoNeveraRepository = productoNeveraRepository;
@@ -84,10 +90,12 @@ public class ListaService {
         listaRepository.delete(lista);
     }
 
-    /** Calcula la lista automática: productos cuya cantidad está en el mínimo configurado o por debajo. */
+    /** Calcula la lista automática: productos bajo mínimo + items añadidos manualmente desde la nevera. */
     public List<Map<String, Object>> listaAuto(String email) {
         Usuario usuario = getUsuario(email);
-        return neveraRepository.findByUsuarioId(usuario.getId())
+
+        List<Map<String, Object>> result = new ArrayList<>(
+            neveraRepository.findByUsuarioId(usuario.getId())
                 .map(nevera -> productoNeveraRepository.findByNeveraId(nevera.getId())
                         .stream()
                         .filter(p -> {
@@ -97,13 +105,49 @@ public class ListaService {
                         .map(p -> {
                             BigDecimal minimo = BigDecimal.valueOf(p.getStockMinimo() != null ? p.getStockMinimo() : 1);
                             BigDecimal necesita = minimo.subtract(p.getCantidad()).add(BigDecimal.ONE);
-                            return Map.<String, Object>of(
-                                    "nombre", p.getNombre(),
-                                    "cantidad", necesita.stripTrailingZeros().toPlainString()
-                            );
+                            java.util.HashMap<String, Object> m = new java.util.HashMap<>();
+                            m.put("id", null);
+                            m.put("nombre", p.getNombre());
+                            m.put("cantidad", necesita.stripTrailingZeros().toPlainString());
+                            m.put("manual", false);
+                            return (Map<String, Object>) m;
                         })
                         .toList())
-                .orElse(List.of());
+                .orElse(List.of())
+        );
+
+        itemListaAutoRepository.findByUsuarioId(usuario.getId()).forEach(item ->
+            result.add(Map.of(
+                    "id", item.getId(),
+                    "nombre", item.getNombre(),
+                    "cantidad", String.valueOf(item.getCantidad()),
+                    "manual", true
+            ))
+        );
+
+        return result;
+    }
+
+    /** Añade un item manual a la lista automática del usuario. */
+    @Transactional
+    public Map<String, Object> añadirItemAuto(String email, String nombre, int cantidad) {
+        Usuario usuario = getUsuario(email);
+        ItemListaAuto item = new ItemListaAuto();
+        item.setUsuario(usuario);
+        item.setNombre(nombre);
+        item.setCantidad(cantidad);
+        item = itemListaAutoRepository.save(item);
+        return Map.of("id", item.getId(), "nombre", item.getNombre(), "cantidad", String.valueOf(item.getCantidad()), "manual", true);
+    }
+
+    /** Elimina un item manual de la lista automática. */
+    @Transactional
+    public void eliminarItemAuto(String email, UUID itemId) {
+        ItemListaAuto item = itemListaAutoRepository.findById(itemId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!item.getUsuario().getEmail().equals(email))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        itemListaAutoRepository.delete(item);
     }
 
     private void guardarItems(Lista lista, List<ItemRequest> items) {

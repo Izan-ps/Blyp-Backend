@@ -2,7 +2,7 @@ package com.blyp.controller;
 
 import com.blyp.dto.CambiarPasswordRequest;
 import com.blyp.dto.PerfilDto;
-import com.blyp.service.CuentaService;
+import com.blyp.application.port.in.CuentaUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -19,9 +19,9 @@ import java.util.Map;
 @RequestMapping("/api/cuenta")
 public class CuentaController {
 
-    private final CuentaService cuentaService;
+    private final CuentaUseCase cuentaService;
 
-    public CuentaController(CuentaService cuentaService) {
+    public CuentaController(CuentaUseCase cuentaService) {
         this.cuentaService = cuentaService;
     }
 

@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Service
-public class TelegramService {
+public class TelegramService implements com.blyp.application.port.in.TelegramUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramService.class);
     private static final String GROQ_WHISPER_MODEL = "whisper-large-v3-turbo";
@@ -312,13 +312,14 @@ public class TelegramService {
                 "\n\nEl usuario dice: \"" + texto + "\"\n\n" +
                 "Detecta la intención. Responde ÚNICAMENTE con un objeto JSON válido.\n\n" +
                 "Para acciones sobre productos (pueden ser UNO o VARIOS a la vez) usa el campo \"items\":\n" +
-                "- AÑADIR: {\"accion\":\"añadir\",\"items\":[{\"producto\":\"nombre\",\"cantidad\":N,\"precio\":P_o_null},{\"producto\":\"nombre2\",\"cantidad\":N,\"precio\":null}]}\n" +
-                "  (incluye \"precio\" en EUR/ud si el usuario lo menciona, si no ponlo null)\n" +
-                "- ELIMINAR/REDUCIR: {\"accion\":\"eliminar\",\"items\":[{\"producto\":\"nombre\",\"cantidad\":N}]}\n" +
-                "- FIJAR MINIMO: {\"accion\":\"minimo\",\"items\":[{\"producto\":\"nombre\",\"cantidad\":N}]}\n" +
-                "- REGISTRAR PRECIO por unidad (solo si el usuario dice un número explícito): {\"accion\":\"precio\",\"items\":[{\"producto\":\"nombre\",\"precio\":N}]}\n\n" +
-                "Para consultas sin productos usa \"items\":[]:\n" +
-                "- Ver nevera: {\"accion\":\"consultar\",\"items\":[]}\n" +
+                "- AÑADIR: {\"accion\":\"añadir\",\"items\":[{\"producto\":\"nombre_exacto_nevera\",\"cantidad\":N,\"precio\":P_o_null}]}\n" +
+                "  (usa el nombre EXACTO de la nevera si el producto existe; si no existe usa el nombre del usuario; incluye \"precio\" en EUR/ud si lo menciona, si no ponlo null)\n" +
+                "- ELIMINAR/REDUCIR: {\"accion\":\"eliminar\",\"items\":[{\"producto\":\"nombre_exacto_nevera\",\"cantidad\":N}]}\n" +
+                "- FIJAR MINIMO: {\"accion\":\"minimo\",\"items\":[{\"producto\":\"nombre_exacto_nevera\",\"cantidad\":N}]}\n" +
+                "- REGISTRAR PRECIO por unidad (solo si el usuario dice un número explícito): {\"accion\":\"precio\",\"items\":[{\"producto\":\"nombre_exacto_nevera\",\"precio\":N}]}\n" +
+                "- CONSULTAR CANTIDAD de un producto concreto: {\"accion\":\"consultar_producto\",\"items\":[{\"producto\":\"nombre_exacto_nevera\"}]}\n\n" +
+                "Para consultas generales usa \"items\":[]:\n" +
+                "- Ver toda la nevera: {\"accion\":\"consultar\",\"items\":[]}\n" +
                 "- Ver listas guardadas: {\"accion\":\"listas\",\"items\":[]}\n" +
                 "- Ver qué necesita comprar: {\"accion\":\"autolista\",\"items\":[]}\n" +
                 "- Ver gastos del mes: {\"accion\":\"gastos\",\"items\":[]}\n" +
@@ -328,11 +329,12 @@ public class TelegramService {
                 "Reglas:\n" +
                 "- Si el usuario menciona varios productos en un mismo mensaje, inclúyelos todos en \"items\"\n" +
                 "- \"cantidad\" es siempre un entero positivo, por defecto 1 si no se especifica\n" +
-                "- \"producto\" debe coincidir con el nombre de la nevera si existe, o el nombre que menciona el usuario\n" +
+                "- CRÍTICO: para \"producto\" usa SIEMPRE el nombre exacto que aparece en la lista de la nevera si el producto existe (aunque el usuario diga una forma distinta: \"huevo\" → \"huevos\", \"leche entera\" → \"leche\"). Si no existe en la nevera, usa el nombre que menciona el usuario\n" +
                 "- \"me comí X\", \"se acabó X\", \"ya no queda X\" → accion=eliminar\n" +
                 "- \"tengo que comprar X\", \"necesito comprar X\", \"apunta X para comprar\" → accion=desconocido (NO es añadir)\n" +
                 "- accion=añadir SOLO si el usuario ya tiene el producto: \"compré X\", \"añade X\", \"llena la nevera con X\"\n" +
-                "- \"qué hay\", \"qué tengo\", \"qué me queda\" → accion=consultar\n" +
+                "- \"¿cuántos X tengo?\", \"¿cuánta X me queda?\", \"¿tengo X?\" → accion=consultar_producto\n" +
+                "- \"qué hay\", \"qué tengo\", \"qué me queda\" (sin producto específico) → accion=consultar\n" +
                 "- \"mis listas\", \"listas de la compra\" → accion=listas\n" +
                 "- \"qué necesito comprar\", \"qué me falta\" → accion=autolista\n" +
                 "- \"cuánto he gastado\", \"mis gastos\" → accion=gastos\n" +
@@ -437,6 +439,29 @@ public class TelegramService {
                 yield sb.isEmpty() ? "No entendí qué productos eliminar." : sb.toString().trim();
             }
             case "consultar" -> formatNevera(productos);
+            case "consultar_producto" -> {
+                List<?> items = (List<?>) intencion.get("items");
+                if (items == null || items.isEmpty()) yield formatNevera(productos);
+                StringBuilder sb = new StringBuilder();
+                for (Object item : items) {
+                    Map<?, ?> it = (Map<?, ?>) item;
+                    String nombre = (String) it.get("producto");
+                    if (nombre == null || nombre.isBlank()) continue;
+                    String nombreLower = nombre.toLowerCase();
+                    Optional<ProductoNeveraDto> productoOpt = productos.stream()
+                            .filter(p -> p.getNombre().toLowerCase().contains(nombreLower)
+                                      || nombreLower.contains(p.getNombre().toLowerCase()))
+                            .findFirst();
+                    if (productoOpt.isEmpty()) {
+                        sb.append("No tengo \"").append(nombre).append("\" en tu nevera.\n");
+                    } else {
+                        ProductoNeveraDto p = productoOpt.get();
+                        sb.append(p.getNombre()).append(": ").append(formatCantidad(p.getCantidad()))
+                          .append(" ud").append(p.getCantidad().compareTo(java.math.BigDecimal.ONE) != 0 ? "s" : "").append(".\n");
+                    }
+                }
+                yield sb.isEmpty() ? formatNevera(productos) : sb.toString().trim();
+            }
             case "listas" -> {
                 var listas = listaService.listar(email);
                 if (listas.isEmpty()) yield "No tienes listas de la compra guardadas.";

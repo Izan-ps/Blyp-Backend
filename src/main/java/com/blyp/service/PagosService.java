@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class PagosService {
+public class PagosService implements com.blyp.application.port.in.PagosUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(PagosService.class);
 

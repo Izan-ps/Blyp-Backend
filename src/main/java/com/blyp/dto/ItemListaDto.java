@@ -1,5 +1,6 @@
 package com.blyp.dto;
 
+import com.blyp.model.ItemLista;
 import java.util.UUID;
 
 public class ItemListaDto {
@@ -17,4 +18,8 @@ public class ItemListaDto {
     public UUID getId()       { return id; }
     public String getNombre() { return nombre; }
     public int getCantidad()  { return cantidad; }
+
+    public static ItemListaDto desde(ItemLista i) {
+        return new ItemListaDto(i.getId(), i.getNombre(), i.getCantidad());
+    }
 }

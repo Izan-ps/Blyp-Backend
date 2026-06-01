@@ -1,6 +1,6 @@
 package com.blyp.controller;
 
-import com.blyp.service.PagosService;
+import com.blyp.application.port.in.PagosUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -18,9 +18,9 @@ import java.util.Map;
 @RequestMapping("/api/pagos")
 public class PagosController {
 
-    private final PagosService pagosService;
+    private final PagosUseCase pagosService;
 
-    public PagosController(PagosService pagosService) {
+    public PagosController(PagosUseCase pagosService) {
         this.pagosService = pagosService;
     }
 

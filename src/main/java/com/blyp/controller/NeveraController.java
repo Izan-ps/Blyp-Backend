@@ -1,8 +1,8 @@
 package com.blyp.controller;
 
+import com.blyp.application.port.in.NeveraUseCase;
 import com.blyp.dto.ProductoNeveraDto;
 import com.blyp.dto.ProductoRequest;
-import com.blyp.service.NeveraService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -22,9 +22,9 @@ import java.util.UUID;
 @RequestMapping("/api")
 public class NeveraController {
 
-    private final NeveraService neveraService;
+    private final NeveraUseCase neveraService;
 
-    public NeveraController(NeveraService neveraService) {
+    public NeveraController(NeveraUseCase neveraService) {
         this.neveraService = neveraService;
     }
 

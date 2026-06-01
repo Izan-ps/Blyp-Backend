@@ -1,7 +1,7 @@
 package com.blyp.controller;
 
 import com.blyp.dto.*;
-import com.blyp.service.AuthService;
+import com.blyp.application.port.in.AuthUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -18,9 +18,9 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final AuthService authService;
+    private final AuthUseCase authService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthUseCase authService) {
         this.authService = authService;
     }
 

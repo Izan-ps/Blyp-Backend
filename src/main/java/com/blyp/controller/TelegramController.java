@@ -1,6 +1,6 @@
 package com.blyp.controller;
 
-import com.blyp.service.TelegramService;
+import com.blyp.application.port.in.TelegramUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -18,9 +18,9 @@ import java.util.Map;
 @RequestMapping("/api/telegram")
 public class TelegramController {
 
-    private final TelegramService telegramService;
+    private final TelegramUseCase telegramService;
 
-    public TelegramController(TelegramService telegramService) {
+    public TelegramController(TelegramUseCase telegramService) {
         this.telegramService = telegramService;
     }
 

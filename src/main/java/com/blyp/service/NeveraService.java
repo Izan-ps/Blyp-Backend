@@ -8,6 +8,8 @@ import com.blyp.model.Usuario;
 import com.blyp.repository.NeveraRepository;
 import com.blyp.repository.ProductoNeveraRepository;
 import com.blyp.repository.UsuarioRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,7 +22,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class NeveraService {
+public class NeveraService implements com.blyp.application.port.in.NeveraUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(NeveraService.class);
 
     private final NeveraRepository neveraRepository;
     private final ProductoNeveraRepository productoRepository;
@@ -92,14 +96,21 @@ public class NeveraService {
         ProductoNevera guardado = productoRepository.save(producto);
 
         Integer minimo = guardado.getStockMinimo();
+        log.info("[Stock] {} | cantidad: {} | cantidadAnterior: {} | minimo: {}", guardado.getNombre(), guardado.getCantidad(), cantidadAnterior, minimo);
         if (minimo != null
                 && guardado.getCantidad().compareTo(BigDecimal.valueOf(minimo)) <= 0
                 && guardado.getCantidad().compareTo(cantidadAnterior) < 0) {
-            Usuario usuario = guardado.getNevera().getUsuario();
-            String cantStr = guardado.getCantidad().stripTrailingZeros().toPlainString();
-            String texto = "Stock bajo: solo " + cantStr + " ud"
-                    + (guardado.getCantidad().compareTo(BigDecimal.ONE) != 0 ? "s" : "") + " de " + guardado.getNombre() + ".";
-            mensajeService.crear(usuario, texto, "warning");
+            try {
+                Usuario usuario = usuarioRepository.findByEmail(email)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+                String cantStr = guardado.getCantidad().stripTrailingZeros().toPlainString();
+                String texto = "Stock bajo: solo " + cantStr + " ud"
+                        + (guardado.getCantidad().compareTo(BigDecimal.ONE) != 0 ? "s" : "") + " de " + guardado.getNombre() + ".";
+                mensajeService.crear(usuario, texto, "warning");
+                log.info("[Stock] Mensaje creado para {}", guardado.getNombre());
+            } catch (Exception e) {
+                log.error("[Stock] Error creando mensaje: {}", e.getMessage());
+            }
         }
 
         return new ProductoNeveraDto(guardado.getId(), guardado.getNombre(), guardado.getCantidad(), guardado.getCategoria(), guardado.getCodigoBarras(), guardado.getStockMinimo(), guardado.getPrecioUnidad());

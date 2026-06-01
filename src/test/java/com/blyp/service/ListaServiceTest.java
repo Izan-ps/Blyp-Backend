@@ -3,6 +3,7 @@ package com.blyp.service;
 import com.blyp.model.Nevera;
 import com.blyp.model.ProductoNevera;
 import com.blyp.model.Usuario;
+import com.blyp.repository.ItemListaAutoRepository;
 import com.blyp.repository.ItemListaRepository;
 import com.blyp.repository.ListaRepository;
 import com.blyp.repository.NeveraRepository;
@@ -29,6 +30,7 @@ class ListaServiceTest {
 
     @Mock ListaRepository listaRepository;
     @Mock ItemListaRepository itemListaRepository;
+    @Mock ItemListaAutoRepository itemListaAutoRepository;
     @Mock UsuarioRepository usuarioRepository;
     @Mock NeveraRepository neveraRepository;
     @Mock ProductoNeveraRepository productoNeveraRepository;

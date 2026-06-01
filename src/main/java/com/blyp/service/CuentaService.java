@@ -15,7 +15,7 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
 @Service
-public class CuentaService {
+public class CuentaService implements com.blyp.application.port.in.CuentaUseCase {
 
     private final UsuarioRepository usuarioRepository;
     private final VerificacionEmailRepository verificacionRepository;
