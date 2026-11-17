@@ -35,9 +35,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/api/auth/**",
-                    "/api/contacto",
                     "/api/config/**",
-                    "/api/telegram/webhook",
                     "/api/pagos/webhook",
                     "/h2-console/**",
                     "/error",
@@ -45,21 +43,11 @@ public class SecurityConfig {
                     "/swagger-ui.html",
                     "/v3/api-docs/**"
                 ).permitAll()
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(
                     "/api/gastos/**",
                     "/api/recetas/**",
-                    "/api/pagos/cancelar",
-                    "/api/telegram/**"
+                    "/api/pagos/cancelar"
                 ).hasAnyRole("PRO", "ADMIN")
-                .requestMatchers(
-                    "/api/nevera/**",
-                    "/api/listas/**",
-                    "/api/cuenta/**",
-                    "/api/mensajes/**",
-                    "/api/tickets/**",
-                    "/api/pagos/crear-sesion"
-                ).hasAnyRole("USER", "PRO", "ADMIN")
                 .anyRequest().authenticated()
             )
             .sessionManagement(session -> session
@@ -84,6 +72,7 @@ public class SecurityConfig {
                         "font-src 'self'; " +
                         "connect-src 'self' https://api.stripe.com; " +
                         "frame-src https://checkout.stripe.com; " +
+                        "frame-ancestors 'none'; " +
                         "object-src 'none'"
                     )
                 );

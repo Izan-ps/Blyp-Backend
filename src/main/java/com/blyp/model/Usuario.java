@@ -80,8 +80,12 @@ public class Usuario implements UserDetails {
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
 
-    public boolean isPro() { return role == Role.ROLE_PRO || role == Role.ROLE_ADMIN; }
 
+    public boolean isPro() { return role == Role.ROLE_PRO || role == Role.ROLE_ADMIN; }
+    public String getStripeCustomerId() { return stripeCustomerId; }
+    public void setStripeCustomerId(String stripeCustomerId) { this.stripeCustomerId = stripeCustomerId; }
+    public String getStripeSubscriptionId() { return stripeSubscriptionId; }
+    public void setStripeSubscriptionId(String id) { this.stripeSubscriptionId = id; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 
@@ -91,9 +95,5 @@ public class Usuario implements UserDetails {
     public boolean isHas2fa() { return has2fa; }
     public void setHas2fa(boolean has2fa) { this.has2fa = has2fa; }
 
-    public String getStripeCustomerId() { return stripeCustomerId; }
-    public void setStripeCustomerId(String stripeCustomerId) { this.stripeCustomerId = stripeCustomerId; }
 
-    public String getStripeSubscriptionId() { return stripeSubscriptionId; }
-    public void setStripeSubscriptionId(String id) { this.stripeSubscriptionId = id; }
 }

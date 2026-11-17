@@ -63,8 +63,8 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void nevera_retorna403_sinToken() throws Exception {
-        mockMvc.perform(get("/api/nevera"))
+    void despensa_retorna403_sinToken() throws Exception {
+        mockMvc.perform(get("/api/despensa"))
                 .andExpect(status().isForbidden());
     }
 

@@ -72,7 +72,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
 
         if (usuario.isVerificado()) {
             String token = jwtService.generarToken(usuario);
-            return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro(), usuario.getRole() == com.blyp.model.Role.ROLE_ADMIN);
+            return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
         }
 
         VerificacionEmail v = verificacionRepository
@@ -92,7 +92,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         usuarioRepository.save(usuario);
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro(), usuario.getRole() == com.blyp.model.Role.ROLE_ADMIN);
+        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
     }
 
     /** Envía un nuevo código de verificación de email, invalidando los anteriores. */
@@ -133,7 +133,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         }
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro(), usuario.getRole() == com.blyp.model.Role.ROLE_ADMIN);
+        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
     }
 
     /** Valida el código de segundo factor y devuelve un JWT si es correcto. */
@@ -157,7 +157,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         verificacionRepository.save(v);
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro(), usuario.getRole() == com.blyp.model.Role.ROLE_ADMIN);
+        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
     }
 
     private void enviarNuevoCodigo(Usuario usuario) {

@@ -71,11 +71,14 @@ public class RecetasService implements com.blyp.application.port.in.RecetasUseCa
         Optional<Nevera> nevera = neveraRepository.findByUsuarioId(usuario.getId());
         if (nevera.isEmpty()) return "La nevera está vacía.";
 
-        List<ProductoNevera> productos = productoRepository.findByNeveraId(nevera.get().getId());
+        List<ProductoNevera> productos = productoRepository.findByNeveraIdOrderByNombreAsc(nevera.get().getId()).stream()
+                .filter(p -> p.getCantidad().signum() > 0)
+                .toList();
         if (productos.isEmpty()) return "La nevera está vacía.";
 
         return productos.stream()
-                .map(p -> "- " + p.getNombre() + " (" + p.getCantidad() + " ud)")
+                .map(p -> "- " + p.getNombre() + " (" + p.getCantidad().stripTrailingZeros().toPlainString() + " "
+                        + (p.getUnidad() != null ? p.getUnidad() : "ud") + ")")
                 .collect(Collectors.joining("\n"));
     }
 

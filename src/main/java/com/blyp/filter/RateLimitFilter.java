@@ -46,7 +46,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private String rateLimitGroup(String path) {
         if (path.startsWith("/api/auth/"))           return "auth";
-        if (path.equals("/api/contacto"))            return "contacto";
         if (path.startsWith("/api/tickets/analizar") ||
             path.startsWith("/api/recetas/"))        return "ia";
         return null;
@@ -55,7 +54,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private Bucket buildBucket(String group) {
         Bandwidth limit = switch (group) {
             case "ia"       -> Bandwidth.builder().capacity(5).refillGreedy(5, Duration.ofMinutes(1)).build();
-            case "contacto" -> Bandwidth.builder().capacity(5).refillGreedy(5, Duration.ofMinutes(5)).build();
             default         -> Bandwidth.builder().capacity(15).refillGreedy(15, Duration.ofMinutes(1)).build();
         };
         return Bucket.builder().addLimit(limit).build();
