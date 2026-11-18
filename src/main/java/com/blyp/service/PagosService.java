@@ -35,6 +35,12 @@ public class PagosService implements com.blyp.application.port.in.PagosUseCase {
     @Value("${app.frontend-url:http://localhost:5173}")
     private String frontendUrl;
 
+    /** FRONTEND_URL puede llevar varias webs separadas por comas (CORS); Stripe vuelve a la primera. */
+    private String webPrincipal() {
+        String primera = frontendUrl.split(",")[0].trim();
+        return primera.endsWith("/") ? primera.substring(0, primera.length() - 1) : primera;
+    }
+
     private final UsuarioRepository usuarioRepository;
 
     public PagosService(UsuarioRepository usuarioRepository) {
@@ -51,8 +57,8 @@ public class PagosService implements com.blyp.application.port.in.PagosUseCase {
 
         SessionCreateParams.Builder builder = SessionCreateParams.builder()
                 .setMode(SessionCreateParams.Mode.SUBSCRIPTION)
-                .setSuccessUrl(frontendUrl + "/pro?ok=1")
-                .setCancelUrl(frontendUrl + "/pro")
+                .setSuccessUrl(webPrincipal() + "/pro?ok=1")
+                .setCancelUrl(webPrincipal() + "/pro")
                 .addLineItem(SessionCreateParams.LineItem.builder()
                         .setPrice(priceId)
                         .setQuantity(1L)
