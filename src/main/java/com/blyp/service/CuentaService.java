@@ -21,17 +21,20 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
     private final VerificacionEmailRepository verificacionRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final BorradoDatos borradoDatos;
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public CuentaService(UsuarioRepository usuarioRepository,
                          VerificacionEmailRepository verificacionRepository,
                          PasswordEncoder passwordEncoder,
-                         EmailService emailService) {
+                         EmailService emailService,
+                         BorradoDatos borradoDatos) {
         this.usuarioRepository    = usuarioRepository;
         this.verificacionRepository = verificacionRepository;
         this.passwordEncoder      = passwordEncoder;
         this.emailService         = emailService;
+        this.borradoDatos         = borradoDatos;
     }
 
     /** Devuelve el DTO de perfil del usuario con el email indicado. */
@@ -57,7 +60,7 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
         VerificacionEmail v = new VerificacionEmail();
         v.setUsuario(usuario);
         v.setCodigo(codigo);
-        v.setExpiraEn(LocalDateTime.now().plusMinutes(2));
+        v.setExpiraEn(LocalDateTime.now().plusMinutes(10));
         verificacionRepository.save(v);
         emailService.enviarCodigoCambioPassword(email, usuario.getNombre(), codigo);
     }
@@ -88,6 +91,7 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
     @Transactional
     public void eliminarCuenta(String email) {
         Usuario usuario = getUsuario(email);
+        borradoDatos.borrarTodo(usuario);
         verificacionRepository.deleteByUsuarioId(usuario.getId());
         usuarioRepository.delete(usuario);
     }

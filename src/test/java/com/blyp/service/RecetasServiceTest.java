@@ -95,7 +95,7 @@ class RecetasServiceTest {
         p.setNombre("Huevo");
         p.setCantidad(new BigDecimal("3"));
         p.setNevera(nevera);
-        when(productoRepository.findByNeveraId(nevera.getId())).thenReturn(List.of(p));
+        when(productoRepository.findByNeveraIdOrderByNombreAsc(nevera.getId())).thenReturn(List.of(p));
 
         assertThatThrownBy(() -> recetasService.generarReceta(EMAIL, "algo"))
                 .isInstanceOf(ResponseStatusException.class)

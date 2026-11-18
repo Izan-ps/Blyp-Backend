@@ -1,20 +1,17 @@
 package com.blyp.controller;
 
+import com.blyp.application.port.in.TicketUseCase;
 import com.blyp.config.PlanesConfig;
-import com.blyp.dto.GuardarTicketRequest;
 import com.blyp.dto.TicketAnalisisRequest;
 import com.blyp.model.Usuario;
 import com.blyp.repository.TicketRepository;
-import com.blyp.repository.UsuarioRepository;
-import com.blyp.application.port.in.GastosUseCase;
-import com.blyp.application.port.in.TicketUseCase;
+import com.blyp.service.Propietarios;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -23,79 +20,51 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.Map;
 
-@Tag(name = "Tickets y gastos", description = "Análisis de tickets con IA, guardado de compras y consulta de gastos por período")
+@Tag(name = "Tickets", description = "Lectura de tickets de compra con IA para dar entrada a los alimentos")
 @RestController
 @RequestMapping("/api/tickets")
 public class TicketController {
 
-    private final TicketUseCase ticketAnalisisService;
-    private final GastosUseCase gastosService;
-    private final TicketRepository ticketRepository;
-    private final UsuarioRepository usuarioRepository;
-    private final PlanesConfig planesConfig;
+    private final TicketUseCase analisis;
+    private final TicketRepository tickets;
+    private final Propietarios propietarios;
+    private final PlanesConfig planes;
 
-    public TicketController(TicketUseCase ticketAnalisisService,
-                            GastosUseCase gastosService,
-                            TicketRepository ticketRepository,
-                            UsuarioRepository usuarioRepository,
-                            PlanesConfig planesConfig) {
-        this.ticketAnalisisService = ticketAnalisisService;
-        this.gastosService         = gastosService;
-        this.ticketRepository      = ticketRepository;
-        this.usuarioRepository     = usuarioRepository;
-        this.planesConfig          = planesConfig;
+    public TicketController(TicketUseCase analisis, TicketRepository tickets, Propietarios propietarios,
+                            PlanesConfig planes) {
+        this.analisis = analisis;
+        this.tickets = tickets;
+        this.propietarios = propietarios;
+        this.planes = planes;
     }
 
-    @Operation(summary = "Analizar ticket con IA", description = "Extrae productos, precios y tienda de una imagen o PDF usando Groq. Sujeto al límite mensual del plan (3 normal / 7 pro)")
+    @Operation(summary = "Leer ticket", description = "Extrae alimentos, cantidades y precios de una foto o PDF. No guarda nada: la entrada se confirma con POST /api/despensa/entradas (origen TICKET).")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Análisis completado con lista de items y tienda"),
-        @ApiResponse(responseCode = "400", description = "Imagen demasiado grande o formato inválido"),
-        @ApiResponse(responseCode = "429", description = "Límite mensual de lecturas de ticket alcanzado")
+            @ApiResponse(responseCode = "200", description = "Productos detectados"),
+            @ApiResponse(responseCode = "429", description = "Límite mensual alcanzado")
     })
     @PostMapping("/analizar")
-    public ResponseEntity<Map<String, Object>> analizar(
-            @AuthenticationPrincipal UserDetails userDetails,
-            @Valid @RequestBody TicketAnalisisRequest request) {
-
-        String imagenBase64 = request.getImagenBase64();
-        if (imagenBase64.length() > 10_000_000) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("error", "La imagen es demasiado grande (máximo ~7 MB)"));
+    public Map<String, Object> analizar(@AuthenticationPrincipal UserDetails user, @Valid @RequestBody TicketAnalisisRequest request) {
+        if (request.getImagenBase64().length() > 10_000_000) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "La imagen es demasiado grande (máximo ~7 MB)");
         }
-
-        Usuario usuario = usuarioRepository.findByEmail(userDetails.getUsername())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-
-        LocalDate desde = LocalDate.now().withDayOfMonth(1);
-        LocalDate hasta = LocalDate.now();
-        long usados = ticketRepository.countByUsuarioIdAndFechaBetween(usuario.getId(), desde, hasta);
-        int limite  = planesConfig.getLimiteTickets(usuario.getRole().name());
-
-        if (usados >= limite) {
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .body(Map.of("error", "Has alcanzado el límite de " + limite + " lecturas de ticket este mes."));
+        Usuario usuario = propietarios.usuario(user.getUsername());
+        LocalDate hoy = LocalDate.now();
+        long usados = tickets.countByUsuarioIdAndFechaBetween(usuario.getId(), hoy.withDayOfMonth(1), hoy);
+        int limiteMes = planes.getLimiteTickets(usuario.getRole().name());
+        if (usados >= limiteMes) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Has llegado al máximo de " + limiteMes + " tickets este mes.");
         }
-
-        return ResponseEntity.ok(ticketAnalisisService.analizarTicket(request.getImagenBase64()));
+        return analisis.analizarTicket(request.getImagenBase64());
     }
 
-    @Operation(summary = "Guardar ticket analizado", description = "Persiste el ticket con sus items y calcula el total")
-    @ApiResponse(responseCode = "200", description = "Ticket guardado con id, total y fecha")
-    @PostMapping
-    public ResponseEntity<Map<String, Object>> guardar(
-            @AuthenticationPrincipal UserDetails user,
-            @RequestBody GuardarTicketRequest request) {
-        return ResponseEntity.ok(gastosService.guardarTicket(user.getUsername(), request));
-    }
-
-    @Operation(summary = "Consultar gastos por período", description = "Devuelve total gastado, top 10 categorías y últimos 10 tickets del período indicado")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Resumen de gastos con categorías y tickets recientes")
-    })
-    @GetMapping("/gastos")
-    public ResponseEntity<Map<String, Object>> gastos(
-            @AuthenticationPrincipal UserDetails user,
-            @RequestParam(defaultValue = "mes") String periodo) {
-        return ResponseEntity.ok(gastosService.getGastos(user.getUsername(), periodo));
+    @Operation(summary = "Tickets usados este mes")
+    @GetMapping("/uso")
+    public Map<String, Object> uso(@AuthenticationPrincipal UserDetails user) {
+        Usuario usuario = propietarios.usuario(user.getUsername());
+        LocalDate hoy = LocalDate.now();
+        long usados = tickets.countByUsuarioIdAndFechaBetween(usuario.getId(), hoy.withDayOfMonth(1), hoy);
+        return Map.of("usados", usados, "limite", planes.getLimiteTickets(usuario.getRole().name()), "pro", usuario.isPro());
     }
 }

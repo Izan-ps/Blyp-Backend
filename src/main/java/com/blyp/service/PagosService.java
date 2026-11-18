@@ -51,8 +51,8 @@ public class PagosService implements com.blyp.application.port.in.PagosUseCase {
 
         SessionCreateParams.Builder builder = SessionCreateParams.builder()
                 .setMode(SessionCreateParams.Mode.SUBSCRIPTION)
-                .setSuccessUrl(frontendUrl + "/dashboard?upgraded=1")
-                .setCancelUrl(frontendUrl + "/upgrade")
+                .setSuccessUrl(frontendUrl + "/pro?ok=1")
+                .setCancelUrl(frontendUrl + "/pro")
                 .addLineItem(SessionCreateParams.LineItem.builder()
                         .setPrice(priceId)
                         .setQuantity(1L)

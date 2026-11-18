@@ -30,7 +30,8 @@ public class ConfigController {
     public ResponseEntity<Map<String, Object>> planes() {
         return ResponseEntity.ok(Map.of(
             "user", Map.of("ticketsMes", planesConfig.getUser().getTicketsMes()),
-            "pro",  Map.of("ticketsMes", planesConfig.getPro().getTicketsMes())
+            "pro",  Map.of("ticketsMes", planesConfig.getPro().getTicketsMes(),
+                          "precio", planesConfig.getPro().getPrecio())
         ));
     }
 }

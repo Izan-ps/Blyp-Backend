@@ -15,8 +15,12 @@ public class PlanesConfig {
 
     public static class Plan {
         private int ticketsMes = 2;
+        /** Precio tal como se muestra en la web (el cobro real lo define el precio de Stripe). */
+        private String precio = "";
         public int getTicketsMes()             { return ticketsMes; }
         public void setTicketsMes(int v)       { this.ticketsMes = v; }
+        public String getPrecio()              { return precio; }
+        public void setPrecio(String v)        { this.precio = v; }
     }
 
     public int getLimiteTickets(String role) {

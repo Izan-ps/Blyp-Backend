@@ -96,6 +96,7 @@
 			<version>3.0.3</version>
 		</dependency>
 
+
 		<dependency>
 			<groupId>com.stripe</groupId>
 			<artifactId>stripe-java</artifactId>
@@ -131,6 +132,22 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<jvmArguments>-Dspring.classformat.ignore=true</jvmArguments>
+				</configuration>
+			</plugin>
+			<plugin>
+				<!-- macOS crea ficheros ._* en discos exFAT; no son tests -->
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<excludes>
+						<exclude>**/._*</exclude>
+					</excludes>
+					<systemPropertyVariables>
+						<spring.classformat.ignore>true</spring.classformat.ignore>
+					</systemPropertyVariables>
+				</configuration>
 			</plugin>
 		</plugins>
 	</build>

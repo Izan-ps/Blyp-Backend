@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface TicketRepository extends JpaRepository<Ticket, UUID> {
-    List<Ticket> findByUsuarioIdOrderByFechaDesc(UUID usuarioId);
+    List<Ticket> findByUsuarioId(UUID usuarioId);
     List<Ticket> findTop10ByUsuarioIdAndFechaBetweenOrderByFechaDesc(UUID usuarioId, LocalDate desde, LocalDate hasta);
     long countByUsuarioIdAndFechaBetween(UUID usuarioId, LocalDate desde, LocalDate hasta);
 }

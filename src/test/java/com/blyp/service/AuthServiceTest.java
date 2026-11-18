@@ -106,7 +106,7 @@ class AuthServiceTest {
 
         AuthResponse result = authService.verificarEmail("test@blyp.com", "123456");
 
-        assertThat(result.getToken()).isEqualTo("jwt-token");
+        assertThat(result.token()).isEqualTo("jwt-token");
     }
 
     @Test
@@ -144,7 +144,7 @@ class AuthServiceTest {
 
         AuthResponse result = authService.verificarEmail("test@blyp.com", "cualquier");
 
-        assertThat(result.getToken()).isEqualTo("jwt-ya-verificado");
+        assertThat(result.token()).isEqualTo("jwt-ya-verificado");
     }
 
     @Test

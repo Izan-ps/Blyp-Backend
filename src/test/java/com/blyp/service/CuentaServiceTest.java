@@ -32,6 +32,7 @@ class CuentaServiceTest {
     @Mock VerificacionEmailRepository verificacionRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock EmailService emailService;
+    @Mock BorradoDatos borradoDatos;
     @InjectMocks CuentaService cuentaService;
 
     private static final String EMAIL = "test@blyp.com";
@@ -54,7 +55,6 @@ class CuentaServiceTest {
 
         assertThat(perfil.email()).isEqualTo(EMAIL);
         assertThat(perfil.nombre()).isEqualTo("Test");
-        assertThat(perfil.isPro()).isFalse();
         assertThat(perfil.has2fa()).isFalse();
     }
 
@@ -124,9 +124,10 @@ class CuentaServiceTest {
     }
 
     @Test
-    void eliminarCuenta_borraVerificacionesYUsuario() {
+    void eliminarCuenta_borraDatosVerificacionesYUsuario() {
         cuentaService.eliminarCuenta(EMAIL);
 
+        verify(borradoDatos).borrarTodo(usuario);
         verify(verificacionRepository).deleteByUsuarioId(usuario.getId());
         verify(usuarioRepository).delete(usuario);
     }

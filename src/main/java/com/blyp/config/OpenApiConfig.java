@@ -21,12 +21,12 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("Blyp API")
-                        .description("API REST de Blyp — gestión del hogar: nevera, listas de la compra, " +
-                                "tickets de gasto, recetas con IA y bot de Telegram.")
-                        .version("1.0.0")
+                        .description("API REST de Blyp: despensa con entradas y salidas de alimentos " +
+                                "y lista de la compra automática y manual.")
+                        .version("2.0.0")
                         .contact(new Contact()
                                 .name("Blyp")
-                                .email("general@blyp.com")))
+                                .email("general@appblyp.com")))
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"))
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth", new SecurityScheme()
