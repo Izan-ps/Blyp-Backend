@@ -1,0 +1,42 @@
+# Plano de Render (Blueprint): Render → New → Blueprint → este repositorio.
+# Crea el backend con el Dockerfile, en Fráncfort y en el plan gratis. Ver docs/DESPLIEGUE.md.
+services:
+  - type: web
+    name: blyp-backend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    branch: main
+    autoDeploy: true            # cada merge en main se despliega solo, como Canteritos en Vercel
+    healthCheckPath: /api/config/planes
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # El plan gratis tiene 512 MB: Java no debe pasarse de ahí
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1
+      - key: JWT_SECRET
+        generateValue: true     # Render genera una clave segura
+      - key: JWT_EXPIRATION
+        value: "86400000"
+      # Base de datos de Neon (ver docs/DESPLIEGUE.md): jdbc:postgresql://HOST/neondb?sslmode=require
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # La web de Vercel (y el dominio propio, separados por comas): https://blyp.vercel.app,https://appblyp.com
+      - key: FRONTEND_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_ID
+        sync: false
