@@ -87,7 +87,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         usuarioRepository.save(usuario);
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
+        return respuesta(token, usuario);
     }
 
     /** Envía un nuevo código de verificación de email, invalidando los anteriores. */
@@ -128,7 +128,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         }
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
+        return respuesta(token, usuario);
     }
 
     /** Valida el código de segundo factor y devuelve un JWT si es correcto. */
@@ -144,7 +144,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         comprobador.comprobar(v, codigo, "El código ha caducado. Inicia sesión de nuevo.");
 
         String token = jwtService.generarToken(usuario);
-        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
+        return respuesta(token, usuario);
     }
 
     private void enviarNuevoCodigo(Usuario usuario) {
@@ -155,5 +155,13 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         v.setExpiraEn(LocalDateTime.now().plusMinutes(10));
         verificacionRepository.save(v);
         emailService.enviarCodigoVerificacion(usuario.getEmail(), usuario.getNombre(), codigo);
+    }
+
+    /** Respuesta con sesión; si comparte la casa de alguien Pro, también se le muestra como Pro. */
+    private AuthResponse respuesta(String token, Usuario usuario) {
+        if (usuario.getHogarDe() != null) {
+            usuarioRepository.findById(usuario.getHogarDe()).ifPresent(d -> usuario.setProPorHogar(d.isPro()));
+        }
+        return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
     }
 }

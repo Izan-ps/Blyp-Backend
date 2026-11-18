@@ -58,7 +58,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private String rateLimitGroup(String path) {
         if (path.startsWith("/api/auth/") ||
             path.startsWith("/api/cuenta/solicitar-cambio-password") ||
-            path.startsWith("/api/cuenta/cambiar-password")) return "auth";
+            path.startsWith("/api/cuenta/cambiar-password") ||
+            path.startsWith("/api/hogar/unirse")) return "auth";
         if (path.startsWith("/api/tickets/analizar") ||
             path.startsWith("/api/recetas/"))        return "ia";
         return null;

@@ -67,6 +67,8 @@ public class RecetasService implements com.blyp.application.port.in.RecetasUseCa
     private String obtenerIngredientes(String email) {
         var usuario = usuarioRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no encontrado"));
+        // Si comparte casa, las recetas se hacen con la despensa compartida
+        if (usuario.getHogarDe() != null) usuario = usuarioRepository.findById(usuario.getHogarDe()).orElse(usuario);
 
         Optional<Nevera> nevera = neveraRepository.findByUsuarioId(usuario.getId());
         if (nevera.isEmpty()) return "La nevera está vacía.";

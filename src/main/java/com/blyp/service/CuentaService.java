@@ -46,6 +46,8 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
     /** Devuelve el DTO de perfil del usuario con el email indicado. */
     public PerfilDto getPerfil(String email) {
         Usuario u = getUsuario(email);
+        // Si comparte la casa de alguien Pro, se le muestra como Pro
+        if (u.getHogarDe() != null) usuarioRepository.findById(u.getHogarDe()).ifPresent(d -> u.setProPorHogar(d.isPro()));
         return new PerfilDto(u.getNombre(), u.getEmail(), u.getCreatedAt(), u.isPro(), u.isHas2fa());
     }
 
@@ -101,6 +103,8 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
                         "No hemos podido cancelar tu suscripción Pro. Inténtalo de nuevo en unos minutos.");
             }
         }
+        // Quien compartía su casa vuelve a la suya
+        for (Usuario m : usuarioRepository.findByHogarDe(usuario.getId())) { m.setHogarDe(null); usuarioRepository.save(m); }
         borradoDatos.borrarTodo(usuario);
         verificacionRepository.deleteByUsuarioId(usuario.getId());
         usuarioRepository.delete(usuario);

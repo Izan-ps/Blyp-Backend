@@ -23,9 +23,16 @@ public class Propietarios {
         this.creador = creador;
     }
 
+    /**
+     * El dueño de los datos con los que trabaja este usuario: él mismo o, si comparte casa, el dueño de
+     * la despensa compartida. Así despensa, lista, historial, tickets y gastos son los de toda la casa,
+     * y el cupo de tickets es uno por casa (no uno por persona).
+     */
     public Usuario usuario(String email) {
-        return usuarioRepository.findByEmail(email)
+        Usuario u = usuarioRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no encontrado"));
+        if (u.getHogarDe() == null) return u;
+        return usuarioRepository.findById(u.getHogarDe()).orElse(u);
     }
 
     public Nevera despensa(Usuario usuario) {

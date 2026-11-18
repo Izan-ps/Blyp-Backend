@@ -17,7 +17,12 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        return usuarioRepository.findByEmail(email)
+        var usuario = usuarioRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado: " + email));
+        // Si comparte la casa de alguien Pro, tiene también las funciones Pro
+        if (usuario.getHogarDe() != null) {
+            usuarioRepository.findById(usuario.getHogarDe()).ifPresent(d -> usuario.setProPorHogar(d.isPro()));
+        }
+        return usuario;
     }
 }
