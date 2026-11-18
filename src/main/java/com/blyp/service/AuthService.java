@@ -29,6 +29,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
+    private final ComprobadorCodigo comprobador;
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -44,6 +45,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         this.jwtService           = jwtService;
         this.authenticationManager = authenticationManager;
         this.emailService         = emailService;
+        this.comprobador          = new ComprobadorCodigo(verificacionRepository);
     }
 
     /** Crea un nuevo usuario no verificado y envía un código de verificación de 6 dígitos al email. */
@@ -65,29 +67,22 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
     }
 
     /** Valida el código de verificación de email y devuelve un JWT si es correcto. */
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse verificarEmail(String email, String codigo) {
         Usuario usuario = usuarioRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
 
+        // Una cuenta ya verificada NUNCA recibe sesión por aquí: antes bastaba con saber el email
+        // de cualquier usuario para entrar en su cuenta con un código inventado.
         if (usuario.isVerificado()) {
-            String token = jwtService.generarToken(usuario);
-            return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tu cuenta ya está verificada. Inicia sesión.");
         }
 
         VerificacionEmail v = verificacionRepository
                 .findTopByUsuarioIdOrderByCreadoEnDesc(usuario.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No hay código pendiente"));
 
-        if (v.isUsado() || v.getExpiraEn().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El código ha caducado. Solicita uno nuevo.");
-        }
-        if (!v.getCodigo().equals(codigo)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código incorrecto");
-        }
-
-        v.setUsado(true);
-        verificacionRepository.save(v);
+        comprobador.comprobar(v, codigo, "El código ha caducado. Solicita uno nuevo.");
         usuario.setVerificado(true);
         usuarioRepository.save(usuario);
 
@@ -137,7 +132,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
     }
 
     /** Valida el código de segundo factor y devuelve un JWT si es correcto. */
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse verificar2fa(String email, String codigo) {
         Usuario usuario = usuarioRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
@@ -146,15 +141,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
                 .findTopByUsuarioIdOrderByCreadoEnDesc(usuario.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No hay código pendiente"));
 
-        if (v.isUsado() || v.getExpiraEn().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El código ha caducado. Inicia sesión de nuevo.");
-        }
-        if (!v.getCodigo().equals(codigo)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código incorrecto");
-        }
-
-        v.setUsado(true);
-        verificacionRepository.save(v);
+        comprobador.comprobar(v, codigo, "El código ha caducado. Inicia sesión de nuevo.");
 
         String token = jwtService.generarToken(usuario);
         return new AuthResponse(token, usuario.getNombre(), usuario.getEmail(), usuario.isPro());

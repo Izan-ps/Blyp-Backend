@@ -1,5 +1,6 @@
 package com.blyp.service;
 
+import com.blyp.application.port.in.PagosUseCase;
 import com.blyp.dto.PerfilDto;
 import com.blyp.model.Usuario;
 import com.blyp.model.VerificacionEmail;
@@ -22,6 +23,8 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final BorradoDatos borradoDatos;
+    private final PagosUseCase pagos;
+    private final ComprobadorCodigo comprobador;
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -29,12 +32,15 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
                          VerificacionEmailRepository verificacionRepository,
                          PasswordEncoder passwordEncoder,
                          EmailService emailService,
-                         BorradoDatos borradoDatos) {
+                         BorradoDatos borradoDatos,
+                         PagosUseCase pagos) {
         this.usuarioRepository    = usuarioRepository;
         this.verificacionRepository = verificacionRepository;
         this.passwordEncoder      = passwordEncoder;
         this.emailService         = emailService;
         this.borradoDatos         = borradoDatos;
+        this.pagos                = pagos;
+        this.comprobador          = new ComprobadorCodigo(verificacionRepository);
     }
 
     /** Devuelve el DTO de perfil del usuario con el email indicado. */
@@ -66,7 +72,7 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
     }
 
     /** Valida el código recibido y actualiza el hash de la contraseña. */
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public void cambiarPassword(String email, String codigo, String nuevaPassword) {
         Usuario usuario = getUsuario(email);
 
@@ -74,16 +80,10 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
                 .findTopByUsuarioIdOrderByCreadoEnDesc(usuario.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No hay código pendiente"));
 
-        if (v.isUsado() || v.getExpiraEn().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El código ha caducado. Solicita uno nuevo.");
-        }
-        if (!v.getCodigo().equals(codigo)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código incorrecto");
-        }
-
-        v.setUsado(true);
-        verificacionRepository.save(v);
+        comprobador.comprobar(v, codigo, "El código ha caducado. Solicita uno nuevo.");
         usuario.setPasswordHash(passwordEncoder.encode(nuevaPassword));
+        // Las sesiones abiertas antes del cambio (otro móvil, alguien que se la sabía) dejan de valer
+        usuario.setSesionesDesde(LocalDateTime.now().withNano(0));
         usuarioRepository.save(usuario);
     }
 
@@ -91,6 +91,16 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
     @Transactional
     public void eliminarCuenta(String email) {
         Usuario usuario = getUsuario(email);
+        // Antes de borrar nada, se cancela la suscripción Pro: si no, Stripe seguiría cobrando
+        // a alguien que ya no tiene cuenta. Si Stripe falla, no se borra y se pide reintentar.
+        if (pagos != null && usuario.getStripeSubscriptionId() != null) {
+            try {
+                pagos.cancelarSuscripcion(email);
+            } catch (Exception e) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "No hemos podido cancelar tu suscripción Pro. Inténtalo de nuevo en unos minutos.");
+            }
+        }
         borradoDatos.borrarTodo(usuario);
         verificacionRepository.deleteByUsuarioId(usuario.getId());
         usuarioRepository.delete(usuario);

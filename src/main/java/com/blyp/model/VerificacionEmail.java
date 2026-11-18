@@ -25,6 +25,10 @@ public class VerificacionEmail {
     @Column(nullable = false)
     private boolean usado = false;
 
+    /** Intentos fallidos con este código: al quinto se anula (contra la fuerza bruta de 6 cifras). */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int intentos = 0;
+
     @Column(name = "creado_en", nullable = false, updatable = false)
     private LocalDateTime creadoEn;
 
@@ -48,4 +52,7 @@ public class VerificacionEmail {
     public void setUsado(boolean usado) { this.usado = usado; }
 
     public LocalDateTime getCreadoEn() { return creadoEn; }
+
+    public int getIntentos() { return intentos; }
+    public void setIntentos(int intentos) { this.intentos = intentos; }
 }

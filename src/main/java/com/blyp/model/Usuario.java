@@ -39,6 +39,10 @@ public class Usuario implements UserDetails {
     @Column(name = "has2fa", nullable = false)
     private boolean has2fa = false;
 
+    /** Las sesiones (JWT) emitidas antes de esta fecha ya no valen: se pone al cambiar la contraseña. */
+    @Column(name = "sesiones_desde")
+    private LocalDateTime sesionesDesde;
+
     @Column(name = "stripe_customer_id", length = 100)
     private String stripeCustomerId;
 
@@ -82,6 +86,9 @@ public class Usuario implements UserDetails {
 
 
     public boolean isPro() { return role == Role.ROLE_PRO || role == Role.ROLE_ADMIN; }
+    public LocalDateTime getSesionesDesde() { return sesionesDesde; }
+    public void setSesionesDesde(LocalDateTime sesionesDesde) { this.sesionesDesde = sesionesDesde; }
+
     public String getStripeCustomerId() { return stripeCustomerId; }
     public void setStripeCustomerId(String stripeCustomerId) { this.stripeCustomerId = stripeCustomerId; }
     public String getStripeSubscriptionId() { return stripeSubscriptionId; }

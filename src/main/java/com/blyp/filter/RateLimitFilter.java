@@ -25,6 +25,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String path  = req.getRequestURI();
+
+        // Tope de tamaño: una foto de ticket (base64) cabe de sobra en 15 MB; el resto de la API en 1 MB.
+        // Sin esto, una sola petición enorme podía agotar la memoria del servidor (512 MB en Render).
+        long maximo = path.startsWith("/api/tickets/analizar") ? 15_000_000L : 1_000_000L;
+        if (req.getContentLengthLong() > maximo) {
+            res.setStatus(413);
+            res.setContentType("application/json;charset=UTF-8");
+            res.getWriter().write("{\"error\":\"El archivo es demasiado grande. Prueba con una foto más ligera.\"}");
+            return;
+        }
+
         String group = rateLimitGroup(path);
 
         if (group == null) {
@@ -45,7 +56,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String rateLimitGroup(String path) {
-        if (path.startsWith("/api/auth/"))           return "auth";
+        if (path.startsWith("/api/auth/") ||
+            path.startsWith("/api/cuenta/solicitar-cambio-password") ||
+            path.startsWith("/api/cuenta/cambiar-password")) return "auth";
         if (path.startsWith("/api/tickets/analizar") ||
             path.startsWith("/api/recetas/"))        return "ia";
         return null;
@@ -59,10 +72,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return Bucket.builder().addLimit(limit).build();
     }
 
-    private String clientIp(HttpServletRequest req) {
+    /**
+     * IP real del cliente. Antes se usaba la PRIMERA de X-Forwarded-For, que la escribe el propio cliente:
+     * cambiándola en cada petición se saltaba el límite. Render va detrás de Cloudflare, que pone
+     * CF-Connecting-IP (el cliente no puede falsearla); si no está, la ÚLTIMA de X-Forwarded-For,
+     * que es la que añade el proxy de delante.
+     */
+    static String clientIp(HttpServletRequest req) {
+        String cf = req.getHeader("CF-Connecting-IP");
+        if (cf != null && !cf.isBlank()) return cf.trim();
         String forwarded = req.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+            String[] partes = forwarded.split(",");
+            return partes[partes.length - 1].trim();
         }
         return req.getRemoteAddr();
     }
