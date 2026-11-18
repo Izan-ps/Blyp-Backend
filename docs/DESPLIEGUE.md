@@ -14,11 +14,15 @@ Orden: primero Neon (la base de datos), luego Render (necesita la base de datos)
 
 1. Entra en https://neon.tech con tu cuenta de GitHub → **New project**.
 2. Nombre `blyp`, región **AWS Europe Central 1 (Frankfurt)**, PostgreSQL 16 o 17.
-3. En **Connection details** elige **Java** (o «Parameters only») y apunta:
-   - Host: algo como `ep-xxxx.eu-central-1.aws.neon.tech`
-   - Base de datos: `neondb`
-   - Usuario y contraseña
-4. La URL para Render es: `jdbc:postgresql://HOST/neondb?sslmode=require`
+3. Ya dentro del proyecto, pulsa el botón verde **Connect** (arriba a la izquierda, debajo del nombre del proyecto). Se abre una ventana con una línea que empieza por `postgresql://`. Pulsa **Show password** y cópiala. Tiene esta forma:
+
+   `postgresql://USUARIO:CONTRASEÑA@HOST/neondb?sslmode=require&channel_binding=require`
+
+   De ahí salen los tres valores para Render:
+   - **Usuario:** lo que va entre `postgresql://` y los dos puntos (suele ser `neondb_owner`).
+   - **Contraseña:** lo que va entre los dos puntos y la `@`.
+   - **Host:** lo que va entre la `@` y `/neondb` (algo como `ep-xxxx.eu-central-1.aws.neon.tech`).
+4. La URL para Render es `jdbc:postgresql://HOST/neondb?sslmode=require`, cambiando HOST por el tuyo. **Ojo:** empieza por `jdbc:` y no lleva usuario ni contraseña; esos van aparte.
 
 Las tablas las crea el backend solo al arrancar (`ddl-auto=update`). Con una base de datos nueva **no** hace falta `limpieza-tablas-antiguas.sql`.
 
