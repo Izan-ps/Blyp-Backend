@@ -39,4 +39,14 @@ public class Propietarios {
             }
         });
     }
+
+    /**
+     * La despensa, bloqueada hasta el final de la transacción. Lo usan todas las operaciones que cambian
+     * el stock: si llegan varias a la vez (tres toques rápidos en «+»), se aplican una detrás de otra
+     * en vez de pisarse y perder unidades.
+     */
+    public Nevera despensaBloqueada(Usuario usuario) {
+        Nevera despensa = despensa(usuario);
+        return neveraRepository.bloquear(despensa.getId()).orElse(despensa);
+    }
 }

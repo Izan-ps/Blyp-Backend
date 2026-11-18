@@ -126,7 +126,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
             VerificacionEmail v = new VerificacionEmail();
             v.setUsuario(usuario);
             v.setCodigo(codigo);
-            v.setExpiraEn(LocalDateTime.now().plusMinutes(2));
+            v.setExpiraEn(LocalDateTime.now().plusMinutes(10));
             verificacionRepository.save(v);
             emailService.enviarCodigo2FA(usuario.getEmail(), usuario.getNombre(), codigo);
             return java.util.Map.of("pendiente2fa", true, "email", usuario.getEmail());
@@ -165,7 +165,7 @@ public class AuthService implements com.blyp.application.port.in.AuthUseCase {
         VerificacionEmail v = new VerificacionEmail();
         v.setUsuario(usuario);
         v.setCodigo(codigo);
-        v.setExpiraEn(LocalDateTime.now().plusMinutes(2));
+        v.setExpiraEn(LocalDateTime.now().plusMinutes(10));
         verificacionRepository.save(v);
         emailService.enviarCodigoVerificacion(usuario.getEmail(), usuario.getNombre(), codigo);
     }

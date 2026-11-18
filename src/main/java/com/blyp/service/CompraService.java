@@ -65,7 +65,13 @@ public class CompraService implements CompraUseCase {
                     ItemCompra nuevo = new ItemCompra();
                     nuevo.setUsuario(usuario);
                     nuevo.setNombre(nombre);
-                    nuevo.setCantidad(req.cantidadOUno());
+                    // Si ya estaba en la lista automática, la línea manual la sustituye: se suma lo que
+                    // faltaba para no bajar en silencio de «4 l» a «1 l»
+                    int yaPedido = productos.findFirstByNeveraIdAndNombreIgnoreCase(propietarios.despensa(usuario).getId(), nombre)
+                            .filter(ProductoNevera::necesitaReponer)
+                            .map(p -> p.cantidadAReponer().setScale(0, java.math.RoundingMode.CEILING).intValue())
+                            .orElse(0);
+                    nuevo.setCantidad(yaPedido + req.cantidadOUno());
                     return nuevo;
                 });
         items.save(item);

@@ -61,7 +61,7 @@ public class DespensaService implements DespensaUseCase {
     @Transactional
     public List<ProductoDto> registrarEntrada(String email, EntradaRequest request) {
         Usuario usuario = propietarios.usuario(email);
-        Nevera despensa = propietarios.despensa(usuario);
+        Nevera despensa = propietarios.despensaBloqueada(usuario);
         Movimiento.Origen origen = request.origenOManual();
 
         // Agrupa líneas repetidas (p. ej. dos "Leche" en el mismo ticket) para hacer un solo movimiento
@@ -79,6 +79,12 @@ public class DespensaService implements DespensaUseCase {
         List<ProductoDto> resultado = new ArrayList<>();
         for (EntradaRequest.Linea linea : agrupadas.values()) {
             ProductoNevera p = localizarParaEntrada(despensa, linea);
+            // Producto nuevo: cuando se acabe, la lista propone volver a comprar lo mismo que hoy
+            // (2 leches → pide 2), en vez de 1 por defecto
+            if (p.getId() == null && p.getStockIdeal() == null) {
+                int comprado = linea.cantidad().setScale(0, RoundingMode.CEILING).intValue();
+                if (comprado > 1) p.setStockIdeal(Math.min(comprado, 10000));
+            }
             p.setCantidad(p.getCantidad().add(linea.cantidad()));
             if (vacio(p.getCategoria()) && !vacio(linea.categoria())) p.setCategoria(linea.categoria().trim());
             if (vacio(p.getUnidad()) && !vacio(linea.unidad())) p.setUnidad(linea.unidad().trim());
@@ -98,7 +104,7 @@ public class DespensaService implements DespensaUseCase {
     @Transactional
     public List<ProductoDto> registrarSalida(String email, SalidaRequest request) {
         Usuario usuario = propietarios.usuario(email);
-        Nevera despensa = propietarios.despensa(usuario);
+        Nevera despensa = propietarios.despensaBloqueada(usuario);
         Movimiento.Origen origen = request.origenOManual();
 
         List<ProductoDto> resultado = new ArrayList<>();
@@ -122,7 +128,7 @@ public class DespensaService implements DespensaUseCase {
     @Transactional
     public ProductoDto editar(String email, UUID productoId, EditarProductoRequest req) {
         Usuario usuario = propietarios.usuario(email);
-        Nevera despensa = propietarios.despensa(usuario);
+        Nevera despensa = propietarios.despensaBloqueada(usuario);
         ProductoNevera p = productos.findByIdAndNeveraId(productoId, despensa.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Producto no encontrado"));
 

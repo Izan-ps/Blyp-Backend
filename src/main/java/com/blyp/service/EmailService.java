@@ -33,7 +33,7 @@ public class EmailService {
                 "Hola " + nombre + ",\n\n" +
                 "Tu código de verificación es:\n\n" +
                 "  " + codigo + "\n\n" +
-                "Este código caduca en 2 minutos.\n\n" +
+                "Este código caduca en 10 minutos.\n\n" +
                 "Si no has creado una cuenta en Blyp, ignora este mensaje.\n\n" +
                 "— El equipo de Blyp"
             );
@@ -55,7 +55,7 @@ public class EmailService {
                 "Hola " + nombre + ",\n\n" +
                 "Tu código de verificación para iniciar sesión es:\n\n" +
                 "  " + codigo + "\n\n" +
-                "Este código caduca en 2 minutos.\n\n" +
+                "Este código caduca en 10 minutos.\n\n" +
                 "Si no has intentado iniciar sesión, cambia tu contraseña inmediatamente.\n\n" +
                 "— El equipo de Blyp"
             );
@@ -77,7 +77,7 @@ public class EmailService {
                 "Hola " + nombre + ",\n\n" +
                 "Has solicitado cambiar tu contraseña. Tu código es:\n\n" +
                 "  " + codigo + "\n\n" +
-                "Este código caduca en 2 minutos.\n\n" +
+                "Este código caduca en 10 minutos.\n\n" +
                 "Si no has solicitado este cambio, ignora este mensaje.\n\n" +
                 "— El equipo de Blyp"
             );

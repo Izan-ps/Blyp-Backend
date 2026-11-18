@@ -232,6 +232,59 @@ class DespensaIntegrationTest {
         pool.shutdown();
     }
 
+    @Test
+    void toquesRapidos_simultaneos_noPierdenUnidades() throws Exception {
+        String token = registrarYLogin("rapido@blyp.com");
+        String id = leer(enviar(token, "/api/despensa/entradas", """
+                {"items":[{"nombre":"Agua","cantidad":10}]}""")).get(0).path("id").asText();
+
+        // 8 toques en «−» y 4 en «+» que llegan a la vez: tienen que quedar 10 − 8 + 4 = 6
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(12);
+        java.util.List<java.util.concurrent.Future<Integer>> estados = new java.util.ArrayList<>();
+        java.util.concurrent.CountDownLatch salida = new java.util.concurrent.CountDownLatch(1);
+        for (int i = 0; i < 12; i++) {
+            boolean menos = i < 8;
+            estados.add(pool.submit(() -> {
+                salida.await();
+                return enviar(token, menos ? "/api/despensa/salidas" : "/api/despensa/entradas", menos
+                        ? """
+                          {"items":[{"productoId":"%s","cantidad":1}]}""".formatted(id)
+                        : """
+                          {"items":[{"nombre":"Agua","cantidad":1}]}""").andReturn().getResponse().getStatus();
+            }));
+        }
+        salida.countDown();
+        for (var f : estados) assertThat(f.get()).isEqualTo(200);
+        pool.shutdown();
+
+        mockMvc.perform(get("/api/despensa").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$[0].cantidad").value(6));
+        // Y el historial cuadra con el stock: 1 entrada inicial + 4 entradas + 8 salidas
+        assertThat(movimientoRepository.count()).isEqualTo(13);
+    }
+
+    @Test
+    void productoNuevo_recuerdaLoComprado_yLoManualSumaLoQueFaltaba() throws Exception {
+        String token = registrarYLogin("recuerda@blyp.com");
+        String id = leer(enviar(token, "/api/despensa/entradas", """
+                {"items":[{"nombre":"Leche","cantidad":2}]}""")).get(0).path("id").asText();
+        enviar(token, "/api/despensa/salidas", """
+                {"items":[{"productoId":"%s","cantidad":2}]}""".formatted(id));
+
+        // Se acabó: la lista propone volver a comprar 2, lo mismo que la primera vez
+        mockMvc.perform(get("/api/compra").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$[0].tipo").value("auto"))
+                .andExpect(jsonPath("$[0].cantidad").value(2));
+
+        // Añadir «leche» a mano no baja en silencio a 1: suma lo que ya faltaba
+        enviar(token, "/api/compra/items", """
+                {"nombre":"leche","cantidad":1}""");
+        mockMvc.perform(get("/api/compra").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].tipo").value("manual"))
+                .andExpect(jsonPath("$[0].cantidad").value(3));
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private ResultActions enviar(String token, String url, String json) throws Exception {

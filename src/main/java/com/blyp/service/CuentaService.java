@@ -60,7 +60,7 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
         VerificacionEmail v = new VerificacionEmail();
         v.setUsuario(usuario);
         v.setCodigo(codigo);
-        v.setExpiraEn(LocalDateTime.now().plusMinutes(2));
+        v.setExpiraEn(LocalDateTime.now().plusMinutes(10));
         verificacionRepository.save(v);
         emailService.enviarCodigoCambioPassword(email, usuario.getNombre(), codigo);
     }

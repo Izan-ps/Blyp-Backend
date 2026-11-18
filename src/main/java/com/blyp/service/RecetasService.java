@@ -55,7 +55,7 @@ public class RecetasService implements com.blyp.application.port.in.RecetasUseCa
     public Map<String, Object> generarReceta(String email, String mensaje) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Servicio de recetas no configurado");
+                    "Las recetas no están disponibles ahora mismo. Prueba de nuevo en unos minutos.");
         }
 
         String ingredientes = obtenerIngredientes(email);
