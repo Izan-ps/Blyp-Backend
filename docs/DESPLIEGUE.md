@@ -14,7 +14,7 @@ Orden: primero Neon (la base de datos), luego Render (necesita la base de datos)
 
 1. Entra en https://neon.tech con tu cuenta de GitHub → **New project**.
 2. Nombre `blyp`, región **AWS Europe Central 1 (Frankfurt)**, PostgreSQL 16 o 17.
-3. Ya dentro del proyecto, pulsa el botón verde **Connect** (arriba a la izquierda, debajo del nombre del proyecto). Se abre una ventana con una línea que empieza por `postgresql://`. Pulsa **Show password** y cópiala. Tiene esta forma:
+3. Ya dentro del proyecto, pulsa el botón verde **Connect** (arriba a la izquierda, debajo del nombre del proyecto). Se abre una ventana con una línea que empieza por `postgresql://`. **Apaga el interruptor «Connection pooling»** (el backend ya tiene su propio grupo de conexiones; con él encendido el host lleva `-pooler` y puede dar errores). Pulsa **Show password** y copia la línea. Tiene esta forma:
 
    `postgresql://USUARIO:CONTRASEÑA@HOST/neondb?sslmode=require&channel_binding=require`
 
