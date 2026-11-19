@@ -138,13 +138,32 @@ class AuthServiceTest {
     }
 
     @Test
-    void verificarEmail_devuelveTokenDirectamente_siUsuarioYaEstaVerificado() {
+    void verificarEmail_noDaSesion_siLaCuentaYaEstaVerificada() {
+        // Antes devolvía un token sin mirar el código: bastaba con saber el email para entrar en la cuenta
         when(usuarioRepository.findByEmail("test@blyp.com")).thenReturn(Optional.of(usuario));
-        when(jwtService.generarToken(usuario)).thenReturn("jwt-ya-verificado");
 
-        AuthResponse result = authService.verificarEmail("test@blyp.com", "cualquier");
+        assertThatThrownBy(() -> authService.verificarEmail("test@blyp.com", "cualquier"))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(400));
+        verify(jwtService, never()).generarToken(any());
+    }
 
-        assertThat(result.token()).isEqualTo("jwt-ya-verificado");
+    @Test
+    void verificarEmail_anulaElCodigo_alQuintoIntentoFallido() {
+        usuario.setVerificado(false);
+        VerificacionEmail v = verificacion("999999", false, LocalDateTime.now().plusMinutes(5));
+        when(usuarioRepository.findByEmail("test@blyp.com")).thenReturn(Optional.of(usuario));
+        when(verificacionRepository.findTopByUsuarioIdOrderByCreadoEnDesc(usuario.getId())).thenReturn(Optional.of(v));
+
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> authService.verificarEmail("test@blyp.com", "111111"))
+                    .isInstanceOf(ResponseStatusException.class);
+        }
+        assertThat(v.isUsado()).isTrue();
+        // Ni siquiera el código bueno vale ya
+        assertThatThrownBy(() -> authService.verificarEmail("test@blyp.com", "999999"))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(jwtService, never()).generarToken(any());
     }
 
     @Test

@@ -36,7 +36,14 @@ public class JwtService {
 
     public boolean esTokenValido(String token, UserDetails userDetails) {
         final String email = extraerEmail(token);
-        return email.equals(userDetails.getUsername()) && !estaExpirado(token);
+        if (!email.equals(userDetails.getUsername()) || estaExpirado(token)) return false;
+        // Tras cambiar la contraseña, las sesiones anteriores dejan de valer
+        if (userDetails instanceof com.blyp.model.Usuario u && u.getSesionesDesde() != null) {
+            Date emitido = extraerClaim(token, Claims::getIssuedAt);
+            Date desde = Date.from(u.getSesionesDesde().atZone(java.time.ZoneId.systemDefault()).toInstant());
+            return emitido != null && !emitido.before(desde);
+        }
+        return true;
     }
 
     private boolean estaExpirado(String token) {

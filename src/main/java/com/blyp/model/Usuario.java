@@ -39,6 +39,22 @@ public class Usuario implements UserDetails {
     @Column(name = "has2fa", nullable = false)
     private boolean has2fa = false;
 
+    /** Las sesiones (JWT) emitidas antes de esta fecha ya no valen: se pone al cambiar la contraseña. */
+    /** Si comparte casa: id del dueño de la despensa compartida (todo se hace sobre la suya). */
+    @Column(name = "hogar_de")
+    private UUID hogarDe;
+
+    /** Código para invitar a otros a compartir su despensa (solo el dueño de la casa). */
+    @Column(name = "codigo_hogar", length = 12, unique = true)
+    private String codigoHogar;
+
+    /** Calculado al cargar el usuario: la casa que comparte es Pro (no se guarda). */
+    @Transient
+    private boolean proPorHogar = false;
+
+    @Column(name = "sesiones_desde")
+    private LocalDateTime sesionesDesde;
+
     @Column(name = "stripe_customer_id", length = 100)
     private String stripeCustomerId;
 
@@ -52,8 +68,17 @@ public class Usuario implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
+        // Quien comparte la casa de alguien Pro tiene también las funciones Pro
+        if (proPorHogar && role == Role.ROLE_USER) return List.of(new SimpleGrantedAuthority(Role.ROLE_PRO.name()));
         return List.of(new SimpleGrantedAuthority(role.name()));
     }
+
+    public UUID getHogarDe() { return hogarDe; }
+    public void setHogarDe(UUID hogarDe) { this.hogarDe = hogarDe; }
+    public String getCodigoHogar() { return codigoHogar; }
+    public void setCodigoHogar(String codigoHogar) { this.codigoHogar = codigoHogar; }
+    public boolean isProPorHogar() { return proPorHogar; }
+    public void setProPorHogar(boolean proPorHogar) { this.proPorHogar = proPorHogar; }
 
     @Override
     public String getPassword() {
@@ -81,7 +106,10 @@ public class Usuario implements UserDetails {
     public void setRole(Role role) { this.role = role; }
 
 
-    public boolean isPro() { return role == Role.ROLE_PRO || role == Role.ROLE_ADMIN; }
+    public boolean isPro() { return role == Role.ROLE_PRO || role == Role.ROLE_ADMIN || proPorHogar; }
+    public LocalDateTime getSesionesDesde() { return sesionesDesde; }
+    public void setSesionesDesde(LocalDateTime sesionesDesde) { this.sesionesDesde = sesionesDesde; }
+
     public String getStripeCustomerId() { return stripeCustomerId; }
     public void setStripeCustomerId(String stripeCustomerId) { this.stripeCustomerId = stripeCustomerId; }
     public String getStripeSubscriptionId() { return stripeSubscriptionId; }
