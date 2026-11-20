@@ -53,6 +53,24 @@ public class CuentaController {
         return ResponseEntity.ok(Map.of("mensaje", "Contraseña actualizada"));
     }
 
+    @Operation(summary = "Cambiar la foto de perfil", description = "Recibe {foto: data URL JPG/PNG/WebP, máx. ~150 KB}")
+    @ApiResponse(responseCode = "204", description = "Foto guardada")
+    @PutMapping("/foto")
+    public ResponseEntity<Void> cambiarFoto(@AuthenticationPrincipal UserDetails user, @RequestBody Map<String, String> body) {
+        String foto = body.get("foto");
+        if (foto == null || foto.isBlank()) return ResponseEntity.badRequest().build();
+        cuentaService.cambiarFoto(user.getUsername(), foto);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Quitar la foto de perfil")
+    @ApiResponse(responseCode = "204", description = "Foto quitada")
+    @DeleteMapping("/foto")
+    public ResponseEntity<Void> quitarFoto(@AuthenticationPrincipal UserDetails user) {
+        cuentaService.cambiarFoto(user.getUsername(), null);
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "Activar o desactivar 2FA", description = "Alterna el estado del segundo factor de autenticación")
     @ApiResponse(responseCode = "200", description = "Estado actual de 2FA tras el cambio")
     @PostMapping("/toggle-2fa")

@@ -48,7 +48,40 @@ public class CuentaService implements com.blyp.application.port.in.CuentaUseCase
         Usuario u = getUsuario(email);
         // Si comparte la casa de alguien Pro, se le muestra como Pro
         if (u.getHogarDe() != null) usuarioRepository.findById(u.getHogarDe()).ifPresent(d -> u.setProPorHogar(d.isPro()));
-        return new PerfilDto(u.getNombre(), u.getEmail(), u.getCreatedAt(), u.isPro(), u.isHas2fa());
+        return new PerfilDto(u.getNombre(), u.getEmail(), u.getCreatedAt(), u.isPro(), u.isHas2fa(), u.getFoto());
+    }
+
+    /** Tamaño máximo de la data URL (~150 KB de imagen): el navegador la reduce a 512 px antes de enviarla. */
+    static final int FOTO_MAX = 200_000;
+    private static final java.util.regex.Pattern DATA_URL =
+            java.util.regex.Pattern.compile("^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$");
+
+    @Transactional
+    public void cambiarFoto(String email, String foto) {
+        Usuario u = getUsuario(email);
+        if (foto == null || foto.isBlank()) {
+            u.setFoto(null);
+        } else {
+            if (foto.length() > FOTO_MAX) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "La foto es demasiado grande.");
+            var m = DATA_URL.matcher(foto);
+            if (!m.matches() || !esImagen(m.group(1), m.group(2)))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Esa foto no se puede usar. Prueba con otra (JPG o PNG).");
+            u.setFoto(foto);
+        }
+        usuarioRepository.save(u);
+    }
+
+    /** Comprueba que el contenido es de verdad una imagen del tipo que dice (por sus primeros bytes). */
+    private static boolean esImagen(String tipo, String base64) {
+        byte[] b;
+        try { b = java.util.Base64.getDecoder().decode(base64); } catch (IllegalArgumentException e) { return false; }
+        if (b.length < 12) return false;
+        return switch (tipo) {
+            case "jpeg" -> (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF;
+            case "png" -> (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+            case "webp" -> b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P';
+            default -> false;
+        };
     }
 
     /** Alterna el estado del 2FA del usuario y devuelve el nuevo estado. */

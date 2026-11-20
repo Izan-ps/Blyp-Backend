@@ -61,6 +61,13 @@ public class Usuario implements UserDetails {
     @Column(name = "stripe_subscription_id", length = 100)
     private String stripeSubscriptionId;
 
+    /** Foto de perfil opcional: imagen pequeña (máx. 512 px) como data URL. */
+    @Column(name = "foto", length = 200_000)
+    private String foto;
+
+    public String getFoto() { return foto; }
+    public void setFoto(String foto) { this.foto = foto; }
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

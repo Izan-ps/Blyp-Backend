@@ -142,4 +142,42 @@ class CuentaServiceTest {
         v.setExpiraEn(expira);
         return v;
     }
+
+    // ── Foto de perfil ────────────────────────────────────────────────────────
+
+    private static final String JPG = "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(
+            new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1});
+
+    @Test
+    void cambiarFoto_guardaUnaImagenValida() {
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario));
+        cuentaService.cambiarFoto(EMAIL, JPG);
+        assertThat(usuario.getFoto()).isEqualTo(JPG);
+        verify(usuarioRepository).save(usuario);
+    }
+
+    @Test
+    void cambiarFoto_null_laQuita() {
+        usuario.setFoto(JPG);
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario));
+        cuentaService.cambiarFoto(EMAIL, null);
+        assertThat(usuario.getFoto()).isNull();
+    }
+
+    @Test
+    void cambiarFoto_rechazaLoQueNoEsImagen() {
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario));
+        String falsa = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString("<script>alert(1)</script>".getBytes());
+        assertThatThrownBy(() -> cuentaService.cambiarFoto(EMAIL, falsa)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> cuentaService.cambiarFoto(EMAIL, "data:image/svg+xml;base64,PHN2Zz4=")).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> cuentaService.cambiarFoto(EMAIL, "https://ejemplo.com/a.jpg")).isInstanceOf(ResponseStatusException.class);
+        assertThat(usuario.getFoto()).isNull();
+    }
+
+    @Test
+    void cambiarFoto_rechazaLasDemasiadoGrandes() {
+        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario));
+        String grande = JPG + "A".repeat(CuentaService.FOTO_MAX);
+        assertThatThrownBy(() -> cuentaService.cambiarFoto(EMAIL, grande)).isInstanceOf(ResponseStatusException.class);
+    }
 }
