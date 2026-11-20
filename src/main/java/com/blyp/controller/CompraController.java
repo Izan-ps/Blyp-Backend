@@ -6,7 +6,12 @@ import com.blyp.dto.ItemCompraDto;
 import com.blyp.dto.ItemCompraRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.blyp.service.Propietarios;
+import com.blyp.tiemporeal.EventosCompra;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -20,9 +25,22 @@ import java.util.UUID;
 public class CompraController {
 
     private final CompraUseCase compra;
+    private final Propietarios propietarios;
+    private final EventosCompra eventos;
 
-    public CompraController(CompraUseCase compra) {
+    public CompraController(CompraUseCase compra, Propietarios propietarios, EventosCompra eventos) {
         this.compra = compra;
+        this.propietarios = propietarios;
+        this.eventos = eventos;
+    }
+
+    @Operation(summary = "Avisos en directo de la lista (SSE)",
+            description = "Llega un evento «compra» cada vez que alguien de la casa cambia la lista o la despensa. No lleva datos: hay que volver a pedir la lista.")
+    @GetMapping(value = "/eventos", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter eventos(@AuthenticationPrincipal UserDetails user, HttpServletResponse res) {
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("X-Accel-Buffering", "no"); // que ningún proxy retenga los avisos
+        return eventos.suscribir(propietarios.usuario(user.getUsername()).getId());
     }
 
     @Operation(summary = "Lista de la compra actual")
