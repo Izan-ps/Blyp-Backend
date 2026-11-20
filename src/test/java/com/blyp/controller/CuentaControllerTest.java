@@ -30,7 +30,7 @@ class CuentaControllerTest {
     @Test
     @WithMockUser(username = "test@blyp.com")
     void getPerfil_retorna200_conDatosDelUsuario() throws Exception {
-        PerfilDto perfil = new PerfilDto("Izan", "test@blyp.com", LocalDateTime.now(), false, false);
+        PerfilDto perfil = new PerfilDto("Izan", "test@blyp.com", LocalDateTime.now(), false, false, null);
         when(cuentaService.getPerfil("test@blyp.com")).thenReturn(perfil);
 
         mockMvc.perform(get("/api/cuenta/perfil"))
