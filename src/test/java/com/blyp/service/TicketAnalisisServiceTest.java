@@ -59,4 +59,26 @@ class TicketAnalisisServiceTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(422));
     }
+
+    @Test
+    void fotoDespensa_juntaRepetidos_yUsaElNombreQueYaTienes() {
+        var items = java.util.List.of(
+                java.util.Map.of("nombre", "Huevos", "cantidad", 6, "categoria", "Huevos"),
+                java.util.Map.of("nombre", "huevo", "cantidad", 2),
+                java.util.Map.of("nombre", "Leche", "cantidad", 3.4),
+                java.util.Map.of("nombre", "  ", "cantidad", 1));
+
+        var r = TicketAnalisisService.juntarConDespensa(items, java.util.List.of("Huevo"));
+
+        assertThat(r).hasSize(2);
+        assertThat(r.get(0)).containsEntry("nombre", "Huevo").containsEntry("cantidad", 8);
+        assertThat(r.get(1)).containsEntry("nombre", "Leche").containsEntry("cantidad", 4);
+    }
+
+    @Test
+    void nombreComun_sinIa_devuelveElNombreOriginal() {
+        ReflectionTestUtils.setField(ticketAnalisisService, "apiKey", "");
+        assertThat(ticketAnalisisService.nombreComun("Leche entera Pascual 1L", null, java.util.List.of()))
+                .isEqualTo("Leche entera Pascual 1L");
+    }
 }
