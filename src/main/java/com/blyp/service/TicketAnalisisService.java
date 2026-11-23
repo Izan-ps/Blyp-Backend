@@ -17,9 +17,13 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -139,14 +143,147 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
         "Responde ÚNICAMENTE con un objeto JSON válido, sin texto, sin markdown. Si no hay alimentos en items, usa [].\n" +
         "Formato: {\"tienda\":\"...\",\"items\":[{\"nombre\":\"...\",\"cantidad\":N,\"precio_unidad\":X.XX,\"categoria\":\"...\"}]}";
 
+    private static final String DESPENSA_PROMPT =
+        "Esta foto es de una nevera, un congelador o un armario de cocina de una casa en España. " +
+        "Haz la lista de los alimentos y bebidas que se ven.\n\n" +
+        "REGLAS:\n" +
+        "1. Solo lo que se ve con claridad. No inventes lo que podría haber detrás ni dentro de cajones cerrados.\n" +
+        "2. Solo comida y bebida. Nada de envases vacíos, utensilios, medicinas ni productos de limpieza.\n" +
+        "3. NOMBRE y CATEGORIA (mismo valor para los dos): el nombre común que cualquiera diría en casa, sin marca, " +
+        "sin variedad y sin adjetivos. Máximo 2 palabras. Ejemplos: 'Central Lechera Semidesnatada'→'Leche', " +
+        "'Danone natural'→'Yogur', 'Mahou'→'Cerveza', 'Pechuga de pollo fileteada'→'Pollo'. " +
+        "NUNCA uses categorías amplias como 'Lácteo', 'Verdura' o 'Bebida': usa el producto concreto.\n" +
+        "4. Si hay varias marcas o tamaños del mismo producto, júntalos en UNA sola línea y suma la cantidad " +
+        "(3 bricks de Pascual y 2 de Hacendado → Leche, 5).\n" +
+        "5. CANTIDAD: número de envases o piezas que se ven (bricks, botellas, latas, paquetes, tarros, piezas de fruta, huevos). " +
+        "Un pack de 4 yogures son 4. Si no puedes contarlos bien, pon una estimación prudente. Entero ≥ 1, nunca kilos ni litros.\n\n" +
+        "Responde ÚNICAMENTE con un objeto JSON válido, sin texto, sin markdown. Si no ves alimentos, items es [].\n" +
+        "Formato: {\"items\":[{\"nombre\":\"...\",\"cantidad\":N,\"categoria\":\"...\"}]}";
+
+    private static final String NOMBRE_PROMPT =
+        "Te doy el nombre de un producto de supermercado leído de su código de barras. Devuelve el nombre común " +
+        "que se usa en casa, sin marca, sin variedad, sin tamaño y sin adjetivos, máximo 2 palabras " +
+        "('Leche entera Central Lechera Asturiana 1L'→'Leche', 'Yogur griego Danone pack 4'→'Yogur', " +
+        "'Cerveza Mahou Cinco Estrellas lata'→'Cerveza'). Si en la lista de productos de su despensa hay uno que es lo mismo, " +
+        "devuelve ESE nombre exactamente como está escrito.\n" +
+        "Responde ÚNICAMENTE con JSON: {\"nombre\":\"...\"}\n\n";
+
+    /** Cliente con tiempos cortos para lo que se espera con la cámara abierta (nombre de un código). */
+    private final RestClient rapido;
+
     public TicketAnalisisService(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
         this.restClient = RestClient.builder()
                 .baseUrl("https://api.groq.com")
                 .build();
+        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        this.rapido = RestClient.builder()
+                .baseUrl("https://api.groq.com")
+                .requestFactory(factory)
+                .build();
+    }
+
+    /**
+     * Lee una foto de la nevera, el congelador o un armario y devuelve los alimentos que se ven,
+     * con nombres de casa («Leche», no la marca) y la cantidad en envases o piezas.
+     * Si ya tienes productos con ese nombre, se usa tu forma de escribirlo para que sumen.
+     */
+    @Override
+    public Map<String, Object> analizarDespensa(String imagenBase64, List<String> nombresDespensa) {
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de análisis no configurado");
+        }
+        String dataUrl = imagenBase64;
+        if (!imagenBase64.startsWith("data:")) {
+            dataUrl = "data:image/jpeg;base64," + imagenBase64;
+        } else if (!imagenBase64.startsWith("data:image/") || imagenBase64.indexOf(',') == -1) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Formato no compatible. Sube una foto (JPEG, PNG o WEBP).");
+        }
+        Map<String, Object> r = callGroq(MODEL_VISION, List.of(
+                Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)),
+                Map.of("type", "text", "text", DESPENSA_PROMPT)
+        ));
+        return Map.of("items", juntarConDespensa(r.get("items"), nombresDespensa));
+    }
+
+    /**
+     * Junta las líneas que son el mismo producto («Huevo» y «Huevos») y, si ya hay uno igual en la
+     * despensa, le pone ese nombre. La IA a veces repite producto aunque se le pida que no.
+     */
+    static List<Map<String, Object>> juntarConDespensa(Object items, List<String> nombresDespensa) {
+        Map<String, Map<String, Object>> juntos = new java.util.LinkedHashMap<>();
+        if (!(items instanceof List<?> lista)) return List.of();
+        for (Object o : lista) {
+            if (!(o instanceof Map<?, ?> m) || !(m.get("nombre") instanceof String nombre) || nombre.isBlank()) continue;
+            int cantidad = 1;
+            if (m.get("cantidad") instanceof Number n) cantidad = Math.max(1, (int) Math.ceil(n.doubleValue()));
+            cantidad = Math.min(cantidad, 999);
+            String clave = NombresProducto.clave(nombre);
+            String nombreFinal = nombre.trim();
+            for (String propio : nombresDespensa) {
+                if (NombresProducto.clave(propio).equals(clave)) { nombreFinal = propio; break; }
+            }
+            Object categoria = m.get("categoria") instanceof String c && !c.isBlank() ? c.trim() : nombreFinal;
+            Map<String, Object> previa = juntos.get(clave);
+            if (previa == null) {
+                Map<String, Object> linea = new java.util.HashMap<>();
+                linea.put("nombre", nombreFinal);
+                linea.put("cantidad", cantidad);
+                linea.put("categoria", categoria);
+                juntos.put(clave, linea);
+            } else {
+                previa.put("cantidad", (Integer) previa.get("cantidad") + cantidad);
+            }
+        }
+        return List.copyOf(juntos.values());
+    }
+
+    /**
+     * Nombre de casa para un producto leído por código de barras («Leche entera Central Lechera 1L» → «Leche»),
+     * reutilizando el nombre de la despensa si es lo mismo. Si la IA no está o tarda, devuelve el nombre tal cual.
+     */
+    @Override
+    public String nombreComun(String nombreProducto, String categoria, List<String> nombresDespensa) {
+        if (apiKey == null || apiKey.isBlank() || nombreProducto == null || nombreProducto.isBlank()) return nombreProducto;
+        try {
+            String texto = NOMBRE_PROMPT +
+                    "Producto: " + nombreProducto + (categoria != null ? " (categoría: " + categoria + ")" : "") + "\n" +
+                    "Productos de su despensa: " + String.join(", ", nombresDespensa.stream().limit(300).toList());
+            Map<?, ?> response = rapido.post()
+                    .uri("/openai/v1/chat/completions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Authorization", "Bearer " + apiKey)
+                    .body(Map.of(
+                            "model", MODEL_TEXT,
+                            "messages", List.of(Map.of("role", "user", "content", texto)),
+                            "temperature", 0,
+                            "max_tokens", 60))
+                    .retrieve()
+                    .body(Map.class);
+            List<?> choices = (List<?>) response.get("choices");
+            String contenido = (String) ((Map<?, ?>) ((Map<?, ?>) choices.get(0)).get("message")).get("content");
+            int start = contenido.indexOf('{');
+            int end = contenido.lastIndexOf('}') + 1;
+            if (start == -1 || end == 0) return nombreProducto;
+            Object nombre = objectMapper.readValue(contenido.substring(start, end), Map.class).get("nombre");
+            if (nombre instanceof String n && !n.isBlank() && n.length() <= 60) {
+                String limpio = n.trim();
+                for (String propio : nombresDespensa) {
+                    if (NombresProducto.iguales(propio, limpio)) return propio;
+                }
+                return limpio;
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo simplificar el nombre del código: {}", e.getMessage());
+        }
+        return nombreProducto;
     }
 
     /** Extrae productos, precios y nombre de tienda de una imagen o PDF de ticket codificado en base64, usando Groq. */
+    @Override
     public Map<String, Object> analizarTicket(String imagenBase64) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,

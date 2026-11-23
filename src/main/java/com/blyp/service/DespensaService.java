@@ -1,8 +1,10 @@
 package com.blyp.service;
 
 import com.blyp.application.port.in.DespensaUseCase;
+import com.blyp.application.port.in.TicketUseCase;
 import com.blyp.dto.*;
 import com.blyp.model.*;
+import com.blyp.repository.CodigoProductoRepository;
 import com.blyp.repository.ItemTicketRepository;
 import com.blyp.repository.MovimientoRepository;
 import com.blyp.repository.ProductoNeveraRepository;
@@ -33,19 +35,28 @@ public class DespensaService implements DespensaUseCase {
     private final TicketRepository tickets;
     private final ItemTicketRepository itemsTicket;
     private final OpenFoodFactsClient openFoodFacts;
+    private final CodigoProductoRepository codigos;
+    private final TicketUseCase ia;
+    private final CupoFotos cupoFotos;
 
     public DespensaService(Propietarios propietarios,
                            ProductoNeveraRepository productos,
                            MovimientoRepository movimientos,
                            TicketRepository tickets,
                            ItemTicketRepository itemsTicket,
-                           OpenFoodFactsClient openFoodFacts) {
+                           OpenFoodFactsClient openFoodFacts,
+                           CodigoProductoRepository codigos,
+                           TicketUseCase ia,
+                           CupoFotos cupoFotos) {
         this.propietarios = propietarios;
         this.productos = productos;
         this.movimientos = movimientos;
         this.tickets = tickets;
         this.itemsTicket = itemsTicket;
         this.openFoodFacts = openFoodFacts;
+        this.codigos = codigos;
+        this.ia = ia;
+        this.cupoFotos = cupoFotos;
     }
 
     @Override
@@ -60,9 +71,17 @@ public class DespensaService implements DespensaUseCase {
     @Override
     @Transactional
     public List<ProductoDto> registrarEntrada(String email, EntradaRequest request) {
+        return registrarEntrada(email, request, false);
+    }
+
+    /** {@code fotoDespensa}: lo que se guarda viene de una foto de la despensa y gasta una del cupo anual. */
+    @Override
+    @Transactional
+    public List<ProductoDto> registrarEntrada(String email, EntradaRequest request, boolean fotoDespensa) {
         Usuario usuario = propietarios.usuario(email);
         Nevera despensa = propietarios.despensaBloqueada(usuario);
         Movimiento.Origen origen = request.origenOManual();
+        if (fotoDespensa) cupoFotos.comprobar(usuario);
 
         // Agrupa líneas repetidas (p. ej. dos "Leche" en el mismo ticket) para hacer un solo movimiento
         Map<String, EntradaRequest.Linea> agrupadas = new LinkedHashMap<>();
@@ -88,15 +107,18 @@ public class DespensaService implements DespensaUseCase {
             p.setCantidad(p.getCantidad().add(linea.cantidad()));
             if (vacio(p.getCategoria()) && !vacio(linea.categoria())) p.setCategoria(linea.categoria().trim());
             if (vacio(p.getUnidad()) && !vacio(linea.unidad())) p.setUnidad(linea.unidad().trim());
-            if (vacio(p.getCodigoBarras()) && !vacio(linea.codigoBarras())) p.setCodigoBarras(linea.codigoBarras().trim());
+            String codigo = vacio(linea.codigoBarras()) ? null : linea.codigoBarras().trim();
+            if (codigo != null && vacio(p.getCodigoBarras())) p.setCodigoBarras(codigo);
             if (linea.precioUnidad() != null && linea.precioUnidad().signum() > 0) p.setPrecioUnidad(linea.precioUnidad());
             p = productos.save(p);
+            recordarCodigo(despensa, p, codigo);
 
             movimientos.save(Movimiento.de(usuario, p, Movimiento.Tipo.ENTRADA, origen, linea.cantidad()));
             resultado.add(ProductoDto.desde(p));
         }
 
         if (origen == Movimiento.Origen.TICKET) guardarTicket(usuario, request);
+        if (fotoDespensa) cupoFotos.registrar(usuario);
         return resultado;
     }
 
@@ -134,7 +156,7 @@ public class DespensaService implements DespensaUseCase {
 
         if (req.nombre() != null && !req.nombre().isBlank() && !req.nombre().trim().equalsIgnoreCase(p.getNombre())) {
             String nuevo = req.nombre().trim();
-            productos.findFirstByNeveraIdAndNombreIgnoreCase(despensa.getId(), nuevo)
+            buscarPorNombre(despensa, nuevo)
                     .filter(otro -> !otro.getId().equals(p.getId()))
                     .ifPresent(otro -> {
                         throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya tienes un producto llamado " + otro.getNombre());
@@ -167,6 +189,7 @@ public class DespensaService implements DespensaUseCase {
         Nevera despensa = propietarios.despensa(propietarios.usuario(email));
         ProductoNevera p = productos.findByIdAndNeveraId(productoId, despensa.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Producto no encontrado"));
+        codigos.borrarDeProducto(p.getId());
         productos.delete(p);
     }
 
@@ -177,17 +200,21 @@ public class DespensaService implements DespensaUseCase {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código de barras no válido");
         }
         Nevera despensa = propietarios.despensa(propietarios.usuario(email));
-        Optional<ProductoNevera> propio = productos.findFirstByNeveraIdAndCodigoBarras(despensa.getId(), codigo);
+        Optional<ProductoNevera> propio = buscarPorCodigo(despensa, codigo);
         if (propio.isPresent()) {
             ProductoNevera p = propio.get();
             return new CodigoBarrasDto(codigo, p.getNombre(), p.getCategoria(), p.getId());
         }
         return openFoodFacts.buscar(codigo)
                 .map(off -> {
-                    // Si ya hay un producto con ese nombre, se reutiliza para no duplicar
-                    UUID existente = productos.findFirstByNeveraIdAndNombreIgnoreCase(despensa.getId(), off.nombre())
-                            .map(ProductoNevera::getId).orElse(null);
-                    return new CodigoBarrasDto(codigo, off.nombre(), off.categoria(), existente);
+                    // «Leche entera Central Lechera 1L» → «Leche»: así cada marca suma al mismo producto
+                    List<String> nombres = productos.findByNeveraIdOrderByNombreAsc(despensa.getId()).stream()
+                            .map(ProductoNevera::getNombre).toList();
+                    String nombre = ia.nombreComun(off.nombre(), off.categoria(), nombres);
+                    Optional<ProductoNevera> existente = buscarPorNombre(despensa, nombre);
+                    return existente
+                            .map(p -> new CodigoBarrasDto(codigo, p.getNombre(), p.getCategoria(), p.getId()))
+                            .orElseGet(() -> new CodigoBarrasDto(codigo, nombre, off.categoria(), null));
                 })
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "No conocemos este código. Escribe el nombre y lo recordaremos."));
@@ -198,10 +225,10 @@ public class DespensaService implements DespensaUseCase {
     private ProductoNevera localizarParaEntrada(Nevera despensa, EntradaRequest.Linea linea) {
         Optional<ProductoNevera> existente = Optional.empty();
         if (!vacio(linea.codigoBarras())) {
-            existente = productos.findFirstByNeveraIdAndCodigoBarras(despensa.getId(), linea.codigoBarras().trim());
+            existente = buscarPorCodigo(despensa, linea.codigoBarras().trim());
         }
         if (existente.isEmpty()) {
-            existente = productos.findFirstByNeveraIdAndNombreIgnoreCase(despensa.getId(), linea.nombre().trim());
+            existente = buscarPorNombre(despensa, linea.nombre());
         }
         return existente.orElseGet(() -> {
             ProductoNevera nuevo = new ProductoNevera();
@@ -216,10 +243,36 @@ public class DespensaService implements DespensaUseCase {
         Optional<ProductoNevera> p = Optional.empty();
         if (linea.productoId() != null) p = productos.findByIdAndNeveraId(linea.productoId(), despensa.getId());
         if (p.isEmpty() && !vacio(linea.nombre())) {
-            p = productos.findFirstByNeveraIdAndNombreIgnoreCase(despensa.getId(), linea.nombre().trim());
+            p = buscarPorNombre(despensa, linea.nombre());
         }
         return p.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                 vacio(linea.nombre()) ? "Producto no encontrado" : linea.nombre().trim() + " no está en tu despensa"));
+    }
+
+    /** Por código: el principal del producto o cualquiera de los que se le han ido sumando. */
+    private Optional<ProductoNevera> buscarPorCodigo(Nevera despensa, String codigo) {
+        Optional<ProductoNevera> p = productos.findFirstByNeveraIdAndCodigoBarras(despensa.getId(), codigo);
+        if (p.isPresent()) return p;
+        return codigos.findFirstByNeveraIdAndCodigo(despensa.getId(), codigo).map(CodigoProducto::getProducto);
+    }
+
+    /** Por nombre, como lo diría una persona: «huevos» encuentra «Huevo» y «atun» encuentra «Atún». */
+    private Optional<ProductoNevera> buscarPorNombre(Nevera despensa, String nombre) {
+        if (vacio(nombre)) return Optional.empty();
+        Optional<ProductoNevera> exacto = productos.findFirstByNeveraIdAndNombreIgnoreCase(despensa.getId(), nombre.trim());
+        if (exacto.isPresent()) return exacto;
+        String clave = NombresProducto.clave(nombre);
+        if (clave.isEmpty()) return Optional.empty();
+        return productos.findByNeveraIdOrderByNombreAsc(despensa.getId()).stream()
+                .filter(p -> clave.equals(NombresProducto.clave(p.getNombre())))
+                .findFirst();
+    }
+
+    /** Un código nuevo para un producto que ya tenía otro: se guarda para reconocerlo la próxima vez. */
+    private void recordarCodigo(Nevera despensa, ProductoNevera p, String codigo) {
+        if (codigo == null || codigo.equals(p.getCodigoBarras())) return;
+        if (codigos.findFirstByNeveraIdAndCodigo(despensa.getId(), codigo).isPresent()) return;
+        codigos.save(CodigoProducto.de(p, codigo));
     }
 
     private void guardarTicket(Usuario usuario, EntradaRequest request) {
@@ -240,7 +293,7 @@ public class DespensaService implements DespensaUseCase {
     }
 
     static String clave(String nombre) {
-        return nombre == null ? "" : nombre.trim().toLowerCase(Locale.ROOT);
+        return NombresProducto.clave(nombre);
     }
 
     static String capitalizar(String s) {

@@ -285,6 +285,75 @@ class DespensaIntegrationTest {
                 .andExpect(jsonPath("$[0].cantidad").value(3));
     }
 
+    @Test
+    void nombresParecidos_sumanAlMismoProducto() throws Exception {
+        String token = registrarYLogin("parecidos@blyp.com");
+        enviar(token, "/api/despensa/entradas", """
+                {"items":[{"nombre":"Huevos","cantidad":6}]}""");
+        enviar(token, "/api/despensa/entradas", """
+                {"origen":"TICKET","items":[{"nombre":"huevo","cantidad":6}]}""")
+                .andExpect(jsonPath("$[0].nombre").value("Huevos"))
+                .andExpect(jsonPath("$[0].cantidad").value(12));
+        enviar(token, "/api/despensa/salidas", """
+                {"items":[{"nombre":"HUEVO","cantidad":1}]}""")
+                .andExpect(jsonPath("$[0].cantidad").value(11));
+    }
+
+    @Test
+    void variasMarcas_cadaCodigoSumaALaMismaLeche() throws Exception {
+        String token = registrarYLogin("marcas@blyp.com");
+        enviar(token, "/api/despensa/entradas", """
+                {"origen":"CODIGO","items":[{"nombre":"Leche","cantidad":2,"codigoBarras":"8410000000011"}]}""");
+        // Otra marca: se eligió «Leche» al escanearla y su código queda asociado
+        enviar(token, "/api/despensa/entradas", """
+                {"origen":"CODIGO","items":[{"nombre":"Leche","cantidad":3,"codigoBarras":"8420000000022"}]}""")
+                .andExpect(jsonPath("$[0].cantidad").value(5));
+
+        // La próxima vez se reconoce sin preguntar y sigue sumando a la misma leche
+        String id = leer(mockMvc.perform(get("/api/despensa/codigo/8420000000022").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Leche"))).path("productoId").asText();
+        enviar(token, "/api/despensa/entradas", """
+                {"origen":"CODIGO","items":[{"nombre":"Leche Hacendado","cantidad":1,"codigoBarras":"8420000000022"}]}""")
+                .andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].cantidad").value(6));
+        mockMvc.perform(get("/api/despensa").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$", hasSize(1)));
+
+        // Borrar el producto se lleva también sus códigos (sin errores de clave ajena)
+        mockMvc.perform(delete("/api/despensa/productos/" + id).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void fotosDeLaDespensa_dosAlAnio_yLaTerceraNo() throws Exception {
+        String token = registrarYLogin("fotos@blyp.com");
+        mockMvc.perform(get("/api/tickets/uso").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.fotos.usados").value(0))
+                .andExpect(jsonPath("$.fotos.limite").value(2));
+
+        for (int i = 0; i < 2; i++) {
+            enviar(token, "/api/despensa/entradas?foto=true", """
+                    {"items":[{"nombre":"Yogur","cantidad":4}]}""").andExpect(status().isOk());
+        }
+        enviar(token, "/api/despensa/entradas?foto=true", """
+                {"items":[{"nombre":"Yogur","cantidad":4}]}""")
+                .andExpect(status().isTooManyRequests());
+        mockMvc.perform(get("/api/tickets/uso").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.fotos.usados").value(2))
+                .andExpect(jsonPath("$.fotos.proxima").isNotEmpty());
+        // Sin cupo tampoco se puede leer otra foto (ni se llama a la IA)
+        enviar(token, "/api/tickets/analizar-despensa", """
+                {"imagenBase64":"data:image/jpeg;base64,abc"}""")
+                .andExpect(status().isTooManyRequests());
+        // La tercera no ha sumado nada
+        mockMvc.perform(get("/api/despensa").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$[0].cantidad").value(8));
+        // Lo normal sigue funcionando
+        enviar(token, "/api/despensa/entradas", """
+                {"items":[{"nombre":"Yogur","cantidad":1}]}""").andExpect(status().isOk());
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private ResultActions enviar(String token, String url, String json) throws Exception {

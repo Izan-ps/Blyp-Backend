@@ -24,13 +24,15 @@ public class ConfigController {
     }
 
     @SecurityRequirements
-    @Operation(summary = "Límites de planes", description = "Devuelve los límites de tickets mensuales por plan. Endpoint público, no requiere autenticación.")
+    @Operation(summary = "Límites de planes", description = "Devuelve los límites de tickets al mes y fotos de la despensa al año por plan. Endpoint público, no requiere autenticación.")
     @ApiResponse(responseCode = "200", description = "Límites actuales de los planes Normal y Pro")
     @GetMapping("/planes")
     public ResponseEntity<Map<String, Object>> planes() {
         return ResponseEntity.ok(Map.of(
-            "user", Map.of("ticketsMes", planesConfig.getUser().getTicketsMes()),
+            "user", Map.of("ticketsMes", planesConfig.getUser().getTicketsMes(),
+                          "fotosAnio", planesConfig.getUser().getFotosAnio()),
             "pro",  Map.of("ticketsMes", planesConfig.getPro().getTicketsMes(),
+                          "fotosAnio", planesConfig.getPro().getFotosAnio(),
                           "precio", planesConfig.getPro().getPrecio())
         ));
     }
