@@ -1,6 +1,7 @@
 package com.blyp.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +27,7 @@ class TicketAnalisisServiceTest {
     void analizarTicket_lanza503_cuandoApiKeyEstaVacia() {
         ReflectionTestUtils.setField(ticketAnalisisService, "apiKey", "");
 
-        assertThatThrownBy(() -> ticketAnalisisService.analizarTicket("data:image/jpeg;base64,abc"))
+        assertThatThrownBy(() -> ticketAnalisisService.analizarTicket("data:image/jpeg;base64,abc", List.of()))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(503));
     }
@@ -35,7 +36,7 @@ class TicketAnalisisServiceTest {
     void analizarTicket_lanza503_cuandoApiKeyEsNull() {
         ReflectionTestUtils.setField(ticketAnalisisService, "apiKey", null);
 
-        assertThatThrownBy(() -> ticketAnalisisService.analizarTicket("data:image/jpeg;base64,abc"))
+        assertThatThrownBy(() -> ticketAnalisisService.analizarTicket("data:image/jpeg;base64,abc", List.of()))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(503));
     }
@@ -45,7 +46,7 @@ class TicketAnalisisServiceTest {
         ReflectionTestUtils.setField(ticketAnalisisService, "apiKey", "valid-key");
 
         // "data:" presente pero sin ";" ni ","
-        assertThatThrownBy(() -> ticketAnalisisService.analizarTicket("data:invalidformat"))
+        assertThatThrownBy(() -> ticketAnalisisService.analizarTicket("data:invalidformat", List.of()))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(422));
     }
@@ -55,7 +56,7 @@ class TicketAnalisisServiceTest {
         ReflectionTestUtils.setField(ticketAnalisisService, "apiKey", "valid-key");
 
         // MIME type text/plain: no es imagen ni PDF
-        assertThatThrownBy(() -> ticketAnalisisService.analizarTicket("data:text/plain;base64,aGVsbG8="))
+        assertThatThrownBy(() -> ticketAnalisisService.analizarTicket("data:text/plain;base64,aGVsbG8=", List.of()))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(422));
     }
@@ -80,5 +81,34 @@ class TicketAnalisisServiceTest {
         ReflectionTestUtils.setField(ticketAnalisisService, "apiKey", "");
         assertThat(ticketAnalisisService.nombreComun("Leche entera Pascual 1L", null, java.util.List.of()))
                 .isEqualTo("Leche entera Pascual 1L");
+    }
+
+    @Test
+    void ticket_usaElNombreExactoDeLaDespensa() {
+        java.util.Map<String, Object> leido = java.util.Map.of("tienda", "Mercadona", "items", List.of(
+                java.util.Map.of("nombre", "huevo", "cantidad", 1, "precio_unidad", 2.1, "categoria", "Huevo"),
+                java.util.Map.of("nombre", "Pan", "cantidad", 1, "precio_unidad", 0.9, "categoria", "Pan")));
+        var r = TicketAnalisisService.usarNombresPropios(leido, List.of("Huevos", "Leche sin lactosa"));
+        var items = (List<?>) r.get("items");
+        assertThat(((java.util.Map<?, ?>) items.get(0)).get("nombre")).isEqualTo("Huevos");
+        assertThat(((java.util.Map<?, ?>) items.get(0)).get("precio_unidad")).isEqualTo(2.1);
+        assertThat(((java.util.Map<?, ?>) items.get(1)).get("nombre")).isEqualTo("Pan");
+        assertThat(r.get("tienda")).isEqualTo("Mercadona");
+    }
+
+    @Test
+    void ticket_sinDespensaNoCambiaNadaNiAnadeTextoAlPrompt() {
+        java.util.Map<String, Object> leido = java.util.Map.of("items", List.of(java.util.Map.of("nombre", "Leche")));
+        assertThat(TicketAnalisisService.usarNombresPropios(leido, List.of())).isSameAs(leido);
+        assertThat(TicketAnalisisService.seccionNombres(List.of())).isEmpty();
+    }
+
+    @Test
+    void ticket_elPromptLlevaLosNombresDeLaDespensaSinRepetirNiPasarse() {
+        String seccion = TicketAnalisisService.seccionNombres(List.of("Pechuga de pollo", "Leche sin lactosa", "Pechuga de pollo", " "));
+        assertThat(seccion).contains("Pechuga de pollo, Leche sin lactosa").contains("prioridad");
+        assertThat(seccion.indexOf("Pechuga de pollo")).isEqualTo(seccion.lastIndexOf("Pechuga de pollo, "));
+        String largo = "x".repeat(200);
+        assertThat(TicketAnalisisService.seccionNombres(List.of(largo))).doesNotContain(largo).contains("x".repeat(60));
     }
 }
