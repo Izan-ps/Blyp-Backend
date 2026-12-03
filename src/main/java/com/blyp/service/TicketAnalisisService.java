@@ -156,7 +156,8 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
 
     private static final String DESPENSA_PROMPT =
         "Esta foto es de una nevera, un congelador o un armario de cocina de una casa en España. " +
-        "Haz la lista de los alimentos y bebidas que se ven.\n\n" +
+        "Haz la lista de los alimentos y bebidas que se ven. Recorre la foto entera, balda a balda y también " +
+        "las puertas (botellas, tarros, salsas, leche, huevos, fruta, táperes con comida).\n\n" +
         "REGLAS:\n" +
         "1. Solo lo que se ve con claridad. No inventes lo que podría haber detrás ni dentro de cajones cerrados.\n" +
         "2. Solo comida y bebida. Nada de envases vacíos, utensilios, medicinas ni productos de limpieza.\n" +
@@ -167,9 +168,13 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
         "4. Si hay varias marcas o tamaños del mismo producto, júntalos en UNA sola línea y suma la cantidad " +
         "(3 bricks de Pascual y 2 de Hacendado → Leche, 5).\n" +
         "5. CANTIDAD: número de envases o piezas que se ven (bricks, botellas, latas, paquetes, tarros, piezas de fruta, huevos). " +
-        "Un pack de 4 yogures son 4. Si no puedes contarlos bien, pon una estimación prudente. Entero ≥ 1, nunca kilos ni litros.\n\n" +
+        "Un pack de 4 yogures son 4. Si no puedes contarlos bien, pon una estimación prudente. Entero ≥ 1, nunca kilos ni litros. " +
+        "Los números impresos en las etiquetas (gramos, ml, %, precios, lotes) NO son cantidades: cuenta envases.\n\n" +
         "Responde ÚNICAMENTE con un objeto JSON válido, sin texto, sin markdown. Si no ves alimentos, items es [].\n" +
         "Formato: {\"items\":[{\"nombre\":\"...\",\"cantidad\":N,\"categoria\":\"...\"}]}";
+
+    /** Tope de unidades de un mismo producto en una foto de la despensa. */
+    static final int MAX_POR_FOTO = 24;
 
     private static final String NOMBRE_PROMPT =
         "Te doy el nombre de un producto de supermercado leído de su código de barras. Devuelve el nombre común " +
@@ -231,7 +236,8 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
             if (!(o instanceof Map<?, ?> m) || !(m.get("nombre") instanceof String nombre) || nombre.isBlank()) continue;
             int cantidad = 1;
             if (m.get("cantidad") instanceof Number n) cantidad = Math.max(1, (int) Math.ceil(n.doubleValue()));
-            cantidad = Math.min(cantidad, 999);
+            // En una foto de casa no se ven 100 botes de nada: cifras así son números leídos de una etiqueta
+            cantidad = Math.min(cantidad, MAX_POR_FOTO);
             String clave = NombresProducto.clave(nombre);
             String nombreFinal = nombre.trim();
             for (String propio : nombresDespensa) {
@@ -246,7 +252,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
                 linea.put("categoria", categoria);
                 juntos.put(clave, linea);
             } else {
-                previa.put("cantidad", (Integer) previa.get("cantidad") + cantidad);
+                previa.put("cantidad", Math.min(MAX_POR_FOTO, (Integer) previa.get("cantidad") + cantidad));
             }
         }
         return List.copyOf(juntos.values());
