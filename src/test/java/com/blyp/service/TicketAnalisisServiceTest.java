@@ -111,4 +111,42 @@ class TicketAnalisisServiceTest {
         String largo = "x".repeat(200);
         assertThat(TicketAnalisisService.seccionNombres(List.of(largo))).doesNotContain(largo).contains("x".repeat(60));
     }
+
+    @Test
+    void groq_cuerpoSoloTextoVaComoTextoPlanoYConRazonamientoBajo() {
+        var c = TicketAnalisisService.cuerpo("openai/gpt-oss-120b",
+                List.of(java.util.Map.of("type", "text", "text", "Hola JSON")), 4096, 0);
+        var msg = (java.util.Map<?, ?>) ((List<?>) c.get("messages")).get(0);
+        assertThat(msg.get("content")).isEqualTo("Hola JSON");
+        assertThat(c.get("reasoning_effort")).isEqualTo("low");
+        assertThat(c.get("include_reasoning")).isEqualTo(false);
+        assertThat(c).containsKey("response_format").doesNotContainKey("reasoning_format");
+    }
+
+    @Test
+    void groq_cuerpoConImagenParaQwenSinRazonar() {
+        List<java.util.Map<String, Object>> partes = List.of(
+                java.util.Map.of("type", "image_url", "image_url", java.util.Map.of("url", "data:image/jpeg;base64,abc")),
+                java.util.Map.of("type", "text", "text", "Lee JSON"));
+        var c = TicketAnalisisService.cuerpo("qwen/qwen3.8-27b", partes, 4096, 0);
+        var msg = (java.util.Map<?, ?>) ((List<?>) c.get("messages")).get(0);
+        assertThat(msg.get("content")).isEqualTo(partes);
+        assertThat(c.get("reasoning_effort")).isEqualTo("none");
+        assertThat(c.get("reasoning_format")).isEqualTo("hidden");
+    }
+
+    @Test
+    void groq_losReintentosQuitanParametros() {
+        var partes = List.of(java.util.Map.<String, Object>of("type", "text", "text", "x"));
+        assertThat(TicketAnalisisService.cuerpo("qwen/qwen3.8-27b", partes, 100, 1))
+                .doesNotContainKey("reasoning_effort").containsEntry("reasoning_format", "hidden");
+        assertThat(TicketAnalisisService.cuerpo("qwen/qwen3.8-27b", partes, 100, 2))
+                .doesNotContainKeys("reasoning_effort", "reasoning_format", "response_format");
+    }
+
+    @Test
+    void groq_quitaElRazonamientoEntreEtiquetas() {
+        assertThat(TicketAnalisisService.sinRazonamiento("<think>a {b}\nc</think>\n{\"items\":[]}"))
+                .isEqualTo("{\"items\":[]}");
+    }
 }

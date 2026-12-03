@@ -39,8 +39,19 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
     @Value("${groq.api-key:}")
     private String apiKey;
 
-    private static final String MODEL_TEXT   = "llama-3.3-70b-versatile";
-    private static final String MODEL_VISION = "meta-llama/llama-4-scout-17b-16e-instruct";
+    /*
+     * Modelos de Groq. Groq retira modelos cada pocos meses (llama-3.3-70b y llama-4-scout dejaron de
+     * funcionar en verano de 2026), así que se pueden cambiar sin tocar código: GROQ_MODELO_TEXTO,
+     * GROQ_MODELO_VISION y GROQ_MODELO_RAPIDO. Lista viva: https://console.groq.com/docs/deprecations
+     */
+    @Value("${groq.modelo-texto:openai/gpt-oss-120b}")
+    private String modeloTexto;
+
+    @Value("${groq.modelo-vision:qwen/qwen3.8-27b}")
+    private String modeloVision;
+
+    @Value("${groq.modelo-rapido:openai/gpt-oss-20b}")
+    private String modeloRapido;
 
     private static final String TEXT_PROMPT =
         "Analiza el siguiente texto de un ticket de compra español.\n\n" +
@@ -202,7 +213,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Formato no compatible. Sube una foto (JPEG, PNG o WEBP).");
         }
-        Map<String, Object> r = callGroq(MODEL_VISION, List.of(
+        Map<String, Object> r = callGroq(modeloVision, List.of(
                 Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)),
                 Map.of("type", "text", "text", DESPENSA_PROMPT)
         ));
@@ -252,19 +263,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
             String texto = NOMBRE_PROMPT +
                     "Producto: " + nombreProducto + (categoria != null ? " (categoría: " + categoria + ")" : "") + "\n" +
                     "Productos de su despensa: " + String.join(", ", nombresDespensa.stream().limit(300).toList());
-            Map<?, ?> response = rapido.post()
-                    .uri("/openai/v1/chat/completions")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Authorization", "Bearer " + apiKey)
-                    .body(Map.of(
-                            "model", MODEL_TEXT,
-                            "messages", List.of(Map.of("role", "user", "content", texto)),
-                            "temperature", 0,
-                            "max_tokens", 60))
-                    .retrieve()
-                    .body(Map.class);
-            List<?> choices = (List<?>) response.get("choices");
-            String contenido = (String) ((Map<?, ?>) ((Map<?, ?>) choices.get(0)).get("message")).get("content");
+            String contenido = completar(rapido, modeloRapido, List.of(Map.of("type", "text", "text", texto)), 400);
             int start = contenido.indexOf('{');
             int end = contenido.lastIndexOf('}') + 1;
             if (start == -1 || end == 0) return nombreProducto;
@@ -317,7 +316,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
             if (texto != null && texto.length() > 50) {
                 log.debug("PDF con texto extraído ({} chars), usando prompt de texto", texto.length());
                 String prompt = TEXT_PROMPT.replace("TEXTO DEL TICKET:\n", seccionNombres + "TEXTO DEL TICKET:\n");
-                return callGroq(MODEL_TEXT, List.of(Map.of("type", "text", "text", prompt + texto)));
+                return callGroq(modeloTexto, List.of(Map.of("type", "text", "text", prompt + texto)));
             }
             log.debug("PDF sin texto extraíble, convirtiendo a imagen");
             base64Data = pdfFirstPageToJpeg(base64Data);
@@ -330,7 +329,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
         }
 
         String dataUrl = "data:" + mimeType + ";base64," + base64Data;
-        return callGroq(MODEL_VISION, List.of(
+        return callGroq(modeloVision, List.of(
                 Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)),
                 Map.of("type", "text", "text", VISION_PROMPT + "\n\n" + seccionNombres)
         ));
@@ -374,29 +373,16 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
     }
 
     private Map<String, Object> callGroq(String model, List<Map<String, Object>> content) {
-        Map<String, Object> requestBody = Map.of(
-                "model", model,
-                "messages", List.of(Map.of("role", "user", "content", content)),
-                "temperature", 0,
-                "max_tokens", 2048
-        );
         try {
-            Map<?, ?> response = restClient.post()
-                    .uri("/openai/v1/chat/completions")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Authorization", "Bearer " + apiKey)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(Map.class);
-
-            List<?> choices = (List<?>) response.get("choices");
-            Map<?, ?> message = (Map<?, ?>) ((Map<?, ?>) choices.get(0)).get("message");
-            String text = (String) message.get("content");
-
+            String text = completar(restClient, model, content, 4096);
             int start = text.indexOf('{');
             int end   = text.lastIndexOf('}') + 1;
-            if (start == -1 || end == 0) return Map.of("tienda", null, "items", List.of());
-
+            if (start == -1 || end == 0) {
+                Map<String, Object> vacio = new java.util.HashMap<>();
+                vacio.put("tienda", null);
+                vacio.put("items", List.of());
+                return vacio;
+            }
             return objectMapper.readValue(
                     text.substring(start, end),
                     new TypeReference<Map<String, Object>>() {}
@@ -413,6 +399,68 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     e.getClass().getSimpleName() + ": " + e.getMessage());
         }
+    }
+
+    /**
+     * Pide una respuesta a Groq y devuelve el texto sin el razonamiento del modelo.
+     * Los modelos nuevos razonan antes de contestar: se les pide razonar poco (o nada) y no devolverlo.
+     * Si Groq rechaza alguno de esos parámetros (400), se reintenta con menos, hasta la petición básica.
+     */
+    String completar(RestClient cliente, String model, List<Map<String, Object>> content, int maxTokens) {
+        RestClientResponseException ultimo = null;
+        for (int nivel = 0; nivel <= 2; nivel++) {
+            try {
+                Map<?, ?> response = cliente.post()
+                        .uri("/openai/v1/chat/completions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer " + apiKey)
+                        .body(cuerpo(model, content, maxTokens, nivel))
+                        .retrieve()
+                        .body(Map.class);
+                List<?> choices = (List<?>) response.get("choices");
+                Map<?, ?> message = (Map<?, ?>) ((Map<?, ?>) choices.get(0)).get("message");
+                Object texto = message.get("content");
+                return sinRazonamiento(texto instanceof String t ? t : "");
+            } catch (RestClientResponseException rce) {
+                if (rce.getStatusCode().value() != 400) throw rce;
+                log.warn("Groq rechazó la petición (nivel {}), reintento con menos parámetros: {}", nivel, rce.getResponseBodyAsString());
+                ultimo = rce;
+            }
+        }
+        throw ultimo;
+    }
+
+    /**
+     * Cuerpo de la petición. Nivel 0: JSON + razonamiento mínimo y oculto. Nivel 1: JSON sin ajustar
+     * el esfuerzo. Nivel 2: lo básico. Si no hay imágenes, el contenido va como texto plano.
+     */
+    static Map<String, Object> cuerpo(String model, List<Map<String, Object>> content, int maxTokens, int nivel) {
+        boolean soloTexto = content.stream().allMatch(c -> "text".equals(c.get("type")));
+        Object contenido = soloTexto
+                ? String.join("\n\n", content.stream().map(c -> String.valueOf(c.get("text"))).toList())
+                : content;
+        Map<String, Object> b = new java.util.LinkedHashMap<>();
+        b.put("model", model);
+        b.put("messages", List.of(Map.of("role", "user", "content", contenido)));
+        b.put("temperature", 0);
+        b.put("max_completion_tokens", maxTokens);
+        boolean gptOss = model.startsWith("openai/gpt-oss");
+        boolean qwen = model.startsWith("qwen/");
+        if (nivel <= 1) {
+            b.put("response_format", Map.of("type", "json_object"));
+            if (gptOss) b.put("include_reasoning", false);
+            if (qwen) b.put("reasoning_format", "hidden");
+        }
+        if (nivel == 0) {
+            if (gptOss) b.put("reasoning_effort", "low");
+            if (qwen) b.put("reasoning_effort", "none");
+        }
+        return b;
+    }
+
+    /** Quita el razonamiento que algunos modelos escriben entre etiquetas <think>. */
+    static String sinRazonamiento(String texto) {
+        return texto.replaceAll("(?s)<think>.*?</think>", "").trim();
     }
 
     private String extractPdfText(String base64Pdf) {
