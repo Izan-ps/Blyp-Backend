@@ -282,9 +282,18 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
         return nombreProducto;
     }
 
-    /** Extrae productos, precios y nombre de tienda de una imagen o PDF de ticket codificado en base64, usando Groq. */
+    /**
+     * Extrae productos, precios y nombre de tienda de una imagen o PDF de ticket codificado en base64, usando Groq.
+     * Si un producto del ticket ya está en la despensa (aunque allí tenga un nombre más concreto, como
+     * «Pechuga de pollo» o «Leche sin lactosa»), se devuelve con ese nombre para que sume al mismo.
+     */
     @Override
-    public Map<String, Object> analizarTicket(String imagenBase64) {
+    public Map<String, Object> analizarTicket(String imagenBase64, List<String> nombresDespensa) {
+        List<String> propios = nombresDespensa == null ? List.of() : nombresDespensa;
+        return usarNombresPropios(leerTicket(imagenBase64, seccionNombres(propios)), propios);
+    }
+
+    private Map<String, Object> leerTicket(String imagenBase64, String seccionNombres) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Servicio de análisis no configurado");
@@ -307,7 +316,8 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
             String texto = extractPdfText(base64Data);
             if (texto != null && texto.length() > 50) {
                 log.debug("PDF con texto extraído ({} chars), usando prompt de texto", texto.length());
-                return callGroq(MODEL_TEXT, List.of(Map.of("type", "text", "text", TEXT_PROMPT + texto)));
+                String prompt = TEXT_PROMPT.replace("TEXTO DEL TICKET:\n", seccionNombres + "TEXTO DEL TICKET:\n");
+                return callGroq(MODEL_TEXT, List.of(Map.of("type", "text", "text", prompt + texto)));
             }
             log.debug("PDF sin texto extraíble, convirtiendo a imagen");
             base64Data = pdfFirstPageToJpeg(base64Data);
@@ -322,8 +332,45 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
         String dataUrl = "data:" + mimeType + ";base64," + base64Data;
         return callGroq(MODEL_VISION, List.of(
                 Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)),
-                Map.of("type", "text", "text", VISION_PROMPT)
+                Map.of("type", "text", "text", VISION_PROMPT + "\n\n" + seccionNombres)
         ));
+    }
+
+    /** Parte del prompt con los productos que ya tiene: tienen prioridad sobre el nombre genérico. */
+    static String seccionNombres(List<String> nombresDespensa) {
+        List<String> nombres = nombresDespensa.stream()
+                .filter(n -> n != null && !n.isBlank())
+                .map(n -> n.trim().length() > 60 ? n.trim().substring(0, 60) : n.trim())
+                .distinct().limit(300).toList();
+        if (nombres.isEmpty()) return "";
+        return "PRODUCTOS QUE YA TIENE EN SU DESPENSA (tienen prioridad sobre la regla 6):\n" +
+                String.join(", ", nombres) + "\n" +
+                "- Si un producto del ticket es el mismo que uno de esta lista, usa ESE nombre exactamente como está escrito, " +
+                "aunque tenga más de 2 palabras ('PECHUGA POLLO' y en la lista está 'Pechuga de pollo' → 'Pechuga de pollo').\n" +
+                "- Si la lista distingue variantes, respétalas: con 'Leche' y 'Leche sin lactosa' en la lista, " +
+                "'LECHE S/LACT' → 'Leche sin lactosa' y 'LECHE SEMI' → 'Leche'.\n" +
+                "- No fuerces parecidos: si no es el mismo producto, aplica la regla 6 como siempre.\n\n";
+    }
+
+    /** Pone a cada línea la forma exacta en que el usuario escribe ese producto («huevo» → «Huevos»). */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> usarNombresPropios(Map<String, Object> resultado, List<String> nombresDespensa) {
+        if (resultado == null || nombresDespensa.isEmpty() || !(resultado.get("items") instanceof List<?> items)) return resultado;
+        List<Object> nuevos = new java.util.ArrayList<>();
+        for (Object o : items) {
+            if (o instanceof Map<?, ?> m && m.get("nombre") instanceof String nombre && !nombre.isBlank()) {
+                Map<String, Object> linea = new java.util.HashMap<>((Map<String, Object>) m);
+                for (String propio : nombresDespensa) {
+                    if (NombresProducto.iguales(propio, nombre)) { linea.put("nombre", propio); break; }
+                }
+                nuevos.add(linea);
+            } else {
+                nuevos.add(o);
+            }
+        }
+        Map<String, Object> copia = new java.util.HashMap<>(resultado);
+        copia.put("items", nuevos);
+        return copia;
     }
 
     private Map<String, Object> callGroq(String model, List<Map<String, Object>> content) {

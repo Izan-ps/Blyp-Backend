@@ -64,7 +64,8 @@ public class TicketController {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Has llegado al máximo de " + limiteMes + " tickets este mes.");
         }
-        return analisis.analizarTicket(request.getImagenBase64());
+        var nombres = despensa.listar(user.getUsername()).stream().map(ProductoDto::nombre).toList();
+        return analisis.analizarTicket(request.getImagenBase64(), nombres);
     }
 
     @Operation(summary = "Leer una foto de la despensa",
