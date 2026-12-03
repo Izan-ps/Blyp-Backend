@@ -77,6 +77,19 @@ class TicketAnalisisServiceTest {
     }
 
     @Test
+    void fotoDespensa_cantidadesAbsurdasSeQuedanEnElTope() {
+        var items = java.util.List.of(
+                java.util.Map.of("nombre", "Salsa de ostras", "cantidad", 135),
+                java.util.Map.of("nombre", "Yogur", "cantidad", 20),
+                java.util.Map.of("nombre", "yogures", "cantidad", 10));
+
+        var r = TicketAnalisisService.juntarConDespensa(items, java.util.List.of());
+
+        assertThat(r.get(0)).containsEntry("cantidad", TicketAnalisisService.MAX_POR_FOTO);
+        assertThat(r.get(1)).containsEntry("nombre", "Yogur").containsEntry("cantidad", TicketAnalisisService.MAX_POR_FOTO);
+    }
+
+    @Test
     void nombreComun_sinIa_devuelveElNombreOriginal() {
         ReflectionTestUtils.setField(ticketAnalisisService, "apiKey", "");
         assertThat(ticketAnalisisService.nombreComun("Leche entera Pascual 1L", null, java.util.List.of()))
