@@ -13,4 +13,5 @@ public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
     Optional<Usuario> findByCodigoHogar(String codigoHogar);
     java.util.List<Usuario> findByHogarDe(UUID duenoId);
     long countByHogarDe(UUID duenoId);
+    java.util.List<Usuario> findByVerificadoFalseAndCreatedAtBefore(java.time.LocalDateTime limite);
 }
