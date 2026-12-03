@@ -53,6 +53,17 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
     @Value("${groq.modelo-rapido:openai/gpt-oss-20b}")
     private String modeloRapido;
 
+    /*
+     * En el plan gratuito, Groq limita el modelo de visión a ~1000 tokens de respuesta por minuto y
+     * cuenta el máximo pedido, no lo que se usa: con 4096 solo pasaba una foto por minuto (y a veces ninguna).
+     * Un ticket o una nevera caben de sobra en 1000 tokens de JSON.
+     */
+    @Value("${groq.max-tokens-vision:1000}")
+    private int maxTokensVision;
+
+    /** Lo que ve el usuario si Groq está saturado (sin detalles internos de la cuenta). */
+    static final String MENSAJE_SATURADO = "Ahora mismo hay muchas fotos en cola. Vuelve a intentarlo en un minuto.";
+
     private static final String TEXT_PROMPT =
         "Analiza el siguiente texto de un ticket de compra español.\n\n" +
         "CRITERIO DE INCLUSIÓN: incluye SOLO los productos que una persona come o bebe directamente. " +
@@ -161,7 +172,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
         "REGLAS:\n" +
         "1. Solo lo que se ve con claridad. No inventes lo que podría haber detrás ni dentro de cajones cerrados.\n" +
         "2. Solo comida y bebida. Nada de envases vacíos, utensilios, medicinas ni productos de limpieza.\n" +
-        "3. NOMBRE y CATEGORIA (mismo valor para los dos): el nombre común que cualquiera diría en casa, sin marca, " +
+        "3. NOMBRE: el nombre común que cualquiera diría en casa, sin marca, " +
         "sin variedad y sin adjetivos. Máximo 2 palabras. Ejemplos: 'Central Lechera Semidesnatada'→'Leche', " +
         "'Danone natural'→'Yogur', 'Mahou'→'Cerveza', 'Pechuga de pollo fileteada'→'Pollo'. " +
         "NUNCA uses categorías amplias como 'Lácteo', 'Verdura' o 'Bebida': usa el producto concreto.\n" +
@@ -171,7 +182,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
         "Un pack de 4 yogures son 4. Si no puedes contarlos bien, pon una estimación prudente. Entero ≥ 1, nunca kilos ni litros. " +
         "Los números impresos en las etiquetas (gramos, ml, %, precios, lotes) NO son cantidades: cuenta envases.\n\n" +
         "Responde ÚNICAMENTE con un objeto JSON válido, sin texto, sin markdown. Si no ves alimentos, items es [].\n" +
-        "Formato: {\"items\":[{\"nombre\":\"...\",\"cantidad\":N,\"categoria\":\"...\"}]}";
+        "Formato: {\"items\":[{\"nombre\":\"...\",\"cantidad\":N}]}";
 
     /** Tope de unidades de un mismo producto en una foto de la despensa. */
     static final int MAX_POR_FOTO = 24;
@@ -380,7 +391,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
 
     private Map<String, Object> callGroq(String model, List<Map<String, Object>> content) {
         try {
-            String text = completar(restClient, model, content, 4096);
+            String text = completar(restClient, model, content, model.equals(modeloVision) ? maxTokensVision : 4096);
             int start = text.indexOf('{');
             int end   = text.lastIndexOf('}') + 1;
             if (start == -1 || end == 0) {
@@ -397,9 +408,10 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
             throw rse;
         } catch (RestClientResponseException rce) {
             log.error("Groq API error {}: {}", rce.getStatusCode(), rce.getResponseBodyAsString());
-            throw new ResponseStatusException(
-                    rce.getStatusCode().value() == 429 ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_GATEWAY,
-                    extractErrorMessage(rce.getResponseBodyAsString()));
+            if (rce.getStatusCode().value() == 429) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MENSAJE_SATURADO);
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, extractErrorMessage(rce.getResponseBodyAsString()));
         } catch (Exception e) {
             log.error("Error llamando a Groq API: {}", e.getMessage(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
@@ -414,6 +426,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
      */
     String completar(RestClient cliente, String model, List<Map<String, Object>> content, int maxTokens) {
         RestClientResponseException ultimo = null;
+        boolean esperado = false;
         for (int nivel = 0; nivel <= 2; nivel++) {
             try {
                 Map<?, ?> response = cliente.post()
@@ -428,6 +441,16 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
                 Object texto = message.get("content");
                 return sinRazonamiento(texto instanceof String t ? t : "");
             } catch (RestClientResponseException rce) {
+                // Límite por minuto: si Groq dice que en pocos segundos hay sitio, se espera una vez y se reintenta
+                long espera = rce.getStatusCode().value() == 429 && !esperado
+                        ? segundosDeEspera(rce.getResponseHeaders() == null ? null : rce.getResponseHeaders().getFirst("retry-after"))
+                        : -1;
+                if (espera >= 0) {
+                    esperado = true;
+                    try { Thread.sleep(espera * 1000); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw rce; }
+                    nivel--;
+                    continue;
+                }
                 if (rce.getStatusCode().value() != 400) throw rce;
                 log.warn("Groq rechazó la petición (nivel {}), reintento con menos parámetros: {}", nivel, rce.getResponseBodyAsString());
                 ultimo = rce;
@@ -462,6 +485,17 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
             if (qwen) b.put("reasoning_effort", "none");
         }
         return b;
+    }
+
+    /** Segundos a esperar según la cabecera retry-after de Groq; -1 si no hay o es demasiado (más de 12 s). */
+    static long segundosDeEspera(String retryAfter) {
+        if (retryAfter == null || retryAfter.isBlank()) return -1;
+        try {
+            double s = Double.parseDouble(retryAfter.trim());
+            return s >= 0 && s <= 12 ? (long) Math.ceil(s) : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     /** Quita el razonamiento que algunos modelos escriben entre etiquetas <think>. */

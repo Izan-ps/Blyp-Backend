@@ -77,6 +77,15 @@ class TicketAnalisisServiceTest {
     }
 
     @Test
+    void esperaRetryAfter_soloSiEsCorta() {
+        assertThat(TicketAnalisisService.segundosDeEspera("2.5")).isEqualTo(3);
+        assertThat(TicketAnalisisService.segundosDeEspera("0")).isZero();
+        assertThat(TicketAnalisisService.segundosDeEspera("40")).isEqualTo(-1);
+        assertThat(TicketAnalisisService.segundosDeEspera(null)).isEqualTo(-1);
+        assertThat(TicketAnalisisService.segundosDeEspera("Wed, 21 Oct")).isEqualTo(-1);
+    }
+
+    @Test
     void fotoDespensa_cantidadesAbsurdasSeQuedanEnElTope() {
         var items = java.util.List.of(
                 java.util.Map.of("nombre", "Salsa de ostras", "cantidad", 135),
