@@ -52,7 +52,7 @@ public class DevDataSeeder implements CommandLineRunner {
             Usuario libre = new Usuario();
             libre.setNombre("Prueba");
             libre.setEmail("b@gmail.com");
-            libre.setPasswordHash(passwordEncoder.encode("Bonifasi04#"));
+            libre.setPasswordHash(passwordEncoder.encode("Demo-Blyp-2026"));
             libre.setRole(Role.ROLE_USER);
             libre.setVerificado(true);
             usuarios.save(libre);
@@ -62,7 +62,7 @@ public class DevDataSeeder implements CommandLineRunner {
         Usuario u = new Usuario();
         u.setNombre("Izan");
         u.setEmail(EMAIL);
-        u.setPasswordHash(passwordEncoder.encode("Bonifasi04#"));
+        u.setPasswordHash(passwordEncoder.encode("Demo-Blyp-2026"));
         u.setRole(Role.ROLE_PRO);
         u.setVerificado(true);
         usuarios.save(u);
