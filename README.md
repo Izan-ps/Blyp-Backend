@@ -11,7 +11,7 @@ export JWT_SECRET=una-clave-larga-de-al-menos-32-caracteres
 java -jar target/blyp-backend-0.0.1-SNAPSHOT.jar
 ```
 
-En el perfil `dev` se crean `a@gmail.com` (Pro, con despensa, historial y tickets de ejemplo) y `b@gmail.com` (gratis y vacío), ambos con contraseña `Bonifasi04#`.
+En el perfil `dev` se crean `a@gmail.com` (Pro, con despensa, historial y tickets de ejemplo) y `b@gmail.com` (gratis y vacío), ambos con contraseña `Demo-Blyp-2026`.
 Para probar pagos en local añade `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` y `STRIPE_WEBHOOK_SECRET` (de prueba) al `.env`.
 Documentación interactiva en `/swagger-ui/index.html`.
 
