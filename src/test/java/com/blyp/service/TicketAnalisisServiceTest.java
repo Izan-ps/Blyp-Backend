@@ -69,7 +69,7 @@ class TicketAnalisisServiceTest {
                 java.util.Map.of("nombre", "Leche", "cantidad", 3.4),
                 java.util.Map.of("nombre", "  ", "cantidad", 1));
 
-        var r = TicketAnalisisService.juntarConDespensa(items, java.util.List.of("Huevo"));
+        var r = TicketAnalisisService.juntarConDespensa(items, java.util.List.of("Huevo"), 99);
 
         assertThat(r).hasSize(2);
         assertThat(r.get(0)).containsEntry("nombre", "Huevo").containsEntry("cantidad", 8);
@@ -86,16 +86,55 @@ class TicketAnalisisServiceTest {
     }
 
     @Test
-    void fotoDespensa_cantidadesAbsurdasSeQuedanEnElTope() {
+    void dictado_cantidadesAbsurdasSeQuedanEnElTope() {
         var items = java.util.List.of(
-                java.util.Map.of("nombre", "Salsa de ostras", "cantidad", 135),
-                java.util.Map.of("nombre", "Yogur", "cantidad", 20),
-                java.util.Map.of("nombre", "yogures", "cantidad", 10));
+                java.util.Map.of("nombre", "Yogur", "cantidad", 500),
+                java.util.Map.of("nombre", "Queso", "cantidad", 60),
+                java.util.Map.of("nombre", "quesos", "cantidad", 60));
 
-        var r = TicketAnalisisService.juntarConDespensa(items, java.util.List.of());
+        var r = TicketAnalisisService.juntarConDespensa(items, java.util.List.of(), TicketAnalisisService.MAX_DICTADO);
 
-        assertThat(r.get(0)).containsEntry("cantidad", TicketAnalisisService.MAX_POR_FOTO);
-        assertThat(r.get(1)).containsEntry("nombre", "Yogur").containsEntry("cantidad", TicketAnalisisService.MAX_POR_FOTO);
+        assertThat(r.get(0)).containsEntry("cantidad", TicketAnalisisService.MAX_DICTADO);
+        assertThat(r.get(1)).containsEntry("nombre", "Queso").containsEntry("cantidad", TicketAnalisisService.MAX_DICTADO);
+    }
+
+    @Test
+    void dictado_leeElAudioDelNavegador() {
+        String b64 = java.util.Base64.getEncoder().encodeToString(new byte[500]);
+        var webm = TicketAnalisisService.leerAudio("data:audio/webm;codecs=opus;base64," + b64);
+        assertThat(webm.tipo()).isEqualTo("audio/webm");
+        assertThat(webm.extension()).isEqualTo("webm");
+        assertThat(webm.bytes()).hasSize(500);
+        assertThat(TicketAnalisisService.leerAudio("data:audio/mp4;base64," + b64).extension()).isEqualTo("mp4");
+        assertThat(TicketAnalisisService.leerAudio(b64).extension()).isEqualTo("webm");
+    }
+
+    @Test
+    void dictado_rechazaAudioVacioORaro() {
+        String b64 = java.util.Base64.getEncoder().encodeToString(new byte[500]);
+        assertThatThrownBy(() -> TicketAnalisisService.leerAudio(null)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> TicketAnalisisService.leerAudio("data:image/png;base64," + b64)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> TicketAnalisisService.leerAudio("data:audio/webm;base64,%%%")).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> TicketAnalisisService.leerAudio("data:audio/webm;base64,AAAA")).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void dictado_pistaYNombresDeSuDespensa() {
+        assertThat(TicketAnalisisService.pistaVoz(java.util.List.of())).isEmpty();
+        assertThat(TicketAnalisisService.pistaVoz(java.util.List.of("Leche sin lactosa", " ", "Huevo")))
+                .isEqualTo("Lo que tengo en casa: Leche sin lactosa, Huevo.");
+        var muchos = java.util.Collections.nCopies(200, "Producto largo de prueba");
+        assertThat(TicketAnalisisService.pistaVoz(muchos).length()).isLessThan(450);
+        assertThat(TicketAnalisisService.nombresDictado(java.util.List.of())).isEmpty();
+        assertThat(TicketAnalisisService.nombresDictado(java.util.List.of("Huevo", "Huevo"))).contains("Huevo\n");
+    }
+
+    @Test
+    void dictado_sinIa_es503() {
+        ReflectionTestUtils.setField(ticketAnalisisService, "apiKey", "");
+        assertThatThrownBy(() -> ticketAnalisisService.analizarDictado(null, "dos quesos", java.util.List.of()))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(503));
     }
 
     @Test

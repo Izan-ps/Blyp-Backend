@@ -31,11 +31,11 @@ public class DespensaController {
     }
 
     @Operation(summary = "Registrar entrada", description = "Suma stock (crea el producto si no existe) y guarda el movimiento. Origen: MANUAL, CODIGO, TICKET o COMPRA. " +
-            "Con foto=true lo guardado viene de una foto de la despensa y gasta una del cupo anual (429 si no quedan).")
+            "Con dictado=true lo guardado viene de un dictado de la despensa y gasta uno del cupo anual (429 si no quedan).")
     @PostMapping("/entradas")
     public List<ProductoDto> entrada(@AuthenticationPrincipal UserDetails user, @Valid @RequestBody EntradaRequest request,
-                                     @RequestParam(defaultValue = "false") boolean foto) {
-        return despensa.registrarEntrada(user.getUsername(), request, foto);
+                                     @RequestParam(defaultValue = "false") boolean dictado) {
+        return despensa.registrarEntrada(user.getUsername(), request, dictado);
     }
 
     @Operation(summary = "Registrar salida", description = "Resta stock sin bajar de 0 y guarda el movimiento. El producto se queda en la despensa aunque llegue a 0.")

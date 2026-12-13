@@ -58,10 +58,14 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
      * cuenta el máximo pedido, no lo que se usa: con 4096 solo pasaba una foto por minuto (y a veces ninguna).
      * Un ticket o una nevera caben de sobra en 1000 tokens de JSON.
      */
+    @Value("${groq.modelo-voz:whisper-large-v3-turbo}")
+    private String modeloVoz;
+
     @Value("${groq.max-tokens-vision:1000}")
     private int maxTokensVision;
 
     /** Lo que ve el usuario si Groq está saturado (sin detalles internos de la cuenta). */
+    static final String MENSAJE_SATURADO_VOZ = "Ahora mismo hay muchos dictados en cola. Vuelve a intentarlo en un minuto.";
     static final String MENSAJE_SATURADO = "Ahora mismo hay muchas fotos en cola. Vuelve a intentarlo en un minuto.";
 
     private static final String TEXT_PROMPT =
@@ -165,27 +169,29 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
         "Responde ÚNICAMENTE con un objeto JSON válido, sin texto, sin markdown. Si no hay alimentos en items, usa [].\n" +
         "Formato: {\"tienda\":\"...\",\"items\":[{\"nombre\":\"...\",\"cantidad\":N,\"precio_unidad\":X.XX,\"categoria\":\"...\"}]}";
 
-    private static final String DESPENSA_PROMPT =
-        "Esta foto es de una nevera, un congelador o un armario de cocina de una casa en España. " +
-        "Haz la lista de los alimentos y bebidas que se ven. Recorre la foto entera, balda a balda y también " +
-        "las puertas (botellas, tarros, salsas, leche, huevos, fruta, táperes con comida).\n\n" +
+    private static final String DICTADO_PROMPT =
+        "Una persona en España ha dicho en voz alta (o escrito) lo que tiene en casa: nevera, congelador y armarios. " +
+        "El texto viene de un dictado: puede tener errores de transcripción, muletillas y repeticiones. " +
+        "Haz la lista de los alimentos y bebidas que dice que TIENE.\n\n" +
         "REGLAS:\n" +
-        "1. Solo lo que se ve con claridad. No inventes lo que podría haber detrás ni dentro de cajones cerrados.\n" +
-        "2. Solo comida y bebida. Nada de envases vacíos, utensilios, medicinas ni productos de limpieza.\n" +
-        "3. NOMBRE: el nombre común que cualquiera diría en casa, sin marca, " +
-        "sin variedad y sin adjetivos. Máximo 2 palabras. Ejemplos: 'Central Lechera Semidesnatada'→'Leche', " +
-        "'Danone natural'→'Yogur', 'Mahou'→'Cerveza', 'Pechuga de pollo fileteada'→'Pollo'. " +
-        "NUNCA uses categorías amplias como 'Lácteo', 'Verdura' o 'Bebida': usa el producto concreto.\n" +
-        "4. Si hay varias marcas o tamaños del mismo producto, júntalos en UNA sola línea y suma la cantidad " +
-        "(3 bricks de Pascual y 2 de Hacendado → Leche, 5).\n" +
-        "5. CANTIDAD: número de envases o piezas que se ven (bricks, botellas, latas, paquetes, tarros, piezas de fruta, huevos). " +
-        "Un pack de 4 yogures son 4. Si no puedes contarlos bien, pon una estimación prudente. Entero ≥ 1, nunca kilos ni litros. " +
-        "Los números impresos en las etiquetas (gramos, ml, %, precios, lotes) NO son cantidades: cuenta envases.\n\n" +
-        "Responde ÚNICAMENTE con un objeto JSON válido, sin texto, sin markdown. Si no ves alimentos, items es [].\n" +
-        "Formato: {\"items\":[{\"nombre\":\"...\",\"cantidad\":N}]}";
+        "1. Solo comida y bebida. Ignora productos de limpieza o higiene y lo que no son productos ('a ver', 'y luego', 'creo que').\n" +
+        "2. NOMBRE: el nombre común que se usa en casa, sin marca ni tamaño, máximo 3 palabras, con la primera letra en mayúscula. " +
+        "Mantén el detalle que importa para comprar: 'leche sin lactosa'→'Leche sin lactosa', 'queso rallado'→'Queso rallado', " +
+        "pero 'tres bricks de leche Pascual'→'Leche' y 'un paquete de Cola Cao'→'Cacao en polvo'. Corrige errores obvios del dictado ('yogurts'→'Yogur').\n" +
+        "3. CANTIDAD: envases o piezas que dice. 'dos quesos'→2, '3 de leche'→3, 'una docena de huevos'→12, 'media docena'→6, " +
+        "'dos litros de leche'→2. Si no dice cuántos ('pan', 'tengo arroz') o da un peso ('medio kilo de arroz'), pon 1. Entero ≥ 1.\n" +
+        "4. Si se corrige ('tres, no, cuatro yogures'), vale lo último. Si suma variantes ('dos yogures de fresa y tres naturales'), " +
+        "es una línea: Yogur, 5.\n" +
+        "5. Lo que dice que NO tiene o se le ha acabado ('no me queda leche') no va en la lista.\n\n" +
+        "Responde ÚNICAMENTE con un objeto JSON válido, sin texto, sin markdown. Si no nombra alimentos, items es [].\n" +
+        "Formato: {\"items\":[{\"nombre\":\"...\",\"cantidad\":N}]}\n\n";
 
-    /** Tope de unidades de un mismo producto en una foto de la despensa. */
-    static final int MAX_POR_FOTO = 24;
+    /** Tope de unidades de un mismo producto dictado (nadie tiene 500 yogures: es un error del dictado). */
+    static final int MAX_DICTADO = 99;
+    /** Caracteres que se analizan de un dictado (unos 3 minutos hablando). */
+    static final int MAX_TEXTO_DICTADO = 3000;
+    /** Audio más grande que se acepta: un dictado de 2 minutos ocupa ~1 MB. */
+    static final int MAX_BYTES_AUDIO = 15 * 1024 * 1024;
 
     private static final String NOMBRE_PROMPT =
         "Te doy el nombre de un producto de supermercado leído de su código de barras. Devuelve el nombre común " +
@@ -213,42 +219,148 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
     }
 
     /**
-     * Lee una foto de la nevera, el congelador o un armario y devuelve los alimentos que se ven,
-     * con nombres de casa («Leche», no la marca) y la cantidad en envases o piezas.
-     * Si ya tienes productos con ese nombre, se usa tu forma de escribirlo para que sumen.
+     * Lo que la persona dice (o escribe) que tiene en casa → alimentos con cantidad, listos para revisar.
+     * Si llega audio, primero se pasa a texto con Whisper; si llega texto, se usa tal cual.
+     * Si ya tiene productos con ese nombre, se usa su forma de escribirlo para que sumen.
      */
     @Override
-    public Map<String, Object> analizarDespensa(String imagenBase64, List<String> nombresDespensa) {
+    public Map<String, Object> analizarDictado(String audioBase64, String texto, List<String> nombresDespensa) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de análisis no configurado");
         }
-        String dataUrl = imagenBase64;
-        if (!imagenBase64.startsWith("data:")) {
-            dataUrl = "data:image/jpeg;base64," + imagenBase64;
-        } else if (!imagenBase64.startsWith("data:image/") || imagenBase64.indexOf(',') == -1) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Formato no compatible. Sube una foto (JPEG, PNG o WEBP).");
+        List<String> propios = nombresDespensa == null ? List.of() : nombresDespensa;
+        String dicho = texto != null && !texto.isBlank() ? texto.trim() : transcribir(leerAudio(audioBase64), propios);
+        if (dicho.length() > MAX_TEXTO_DICTADO) dicho = dicho.substring(0, MAX_TEXTO_DICTADO);
+        Map<String, Object> resultado = new java.util.HashMap<>();
+        resultado.put("texto", dicho);
+        if (dicho.isBlank()) {
+            resultado.put("items", List.of());
+            return resultado;
         }
-        Map<String, Object> r = callGroq(modeloVision, List.of(
-                Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)),
-                Map.of("type", "text", "text", DESPENSA_PROMPT)
-        ));
-        return Map.of("items", juntarConDespensa(r.get("items"), nombresDespensa));
+        String prompt = DICTADO_PROMPT + nombresDictado(propios) + "LO QUE HA DICHO:\n" + dicho;
+        Map<String, Object> r = callGroq(modeloTexto, List.of(Map.of("type", "text", "text", prompt)));
+        resultado.put("items", juntarConDespensa(r.get("items"), propios, MAX_DICTADO));
+        return resultado;
+    }
+
+    /** Audio de un dictado ya decodificado; {@code tipo} sin parámetros («audio/webm»). */
+    record Audio(String tipo, byte[] bytes) {
+        /** Extensión que Groq reconoce para este tipo. */
+        String extension() {
+            if (tipo.contains("mp4") || tipo.contains("m4a") || tipo.contains("aac")) return "mp4";
+            if (tipo.contains("ogg")) return "ogg";
+            if (tipo.contains("wav")) return "wav";
+            if (tipo.contains("mpeg") || tipo.contains("mp3")) return "mp3";
+            if (tipo.contains("flac")) return "flac";
+            return "webm";
+        }
+    }
+
+    /** Lee un data URL de audio («data:audio/webm;codecs=opus;base64,...») o base64 sin cabecera (se supone webm). */
+    static Audio leerAudio(String audioBase64) {
+        if (audioBase64 == null || audioBase64.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No nos ha llegado el audio. Vuelve a grabarlo.");
+        }
+        String tipo = "audio/webm";
+        String datos = audioBase64;
+        if (audioBase64.startsWith("data:")) {
+            int coma = audioBase64.indexOf(',');
+            if (coma == -1) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "El audio no es válido. Vuelve a grabarlo.");
+            String cabecera = audioBase64.substring(5, coma);
+            int fin = cabecera.indexOf(';');
+            tipo = (fin == -1 ? cabecera : cabecera.substring(0, fin)).toLowerCase();
+            datos = audioBase64.substring(coma + 1);
+        }
+        if (!tipo.startsWith("audio/") && !tipo.equals("video/webm") && !tipo.equals("video/mp4")) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "El audio no es válido. Vuelve a grabarlo.");
+        }
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(datos.trim());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "El audio no es válido. Vuelve a grabarlo.");
+        }
+        if (bytes.length > MAX_BYTES_AUDIO) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "La grabación es demasiado larga. Prueba en dos partes.");
+        }
+        if (bytes.length < 100) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La grabación está vacía. Vuelve a grabarla.");
+        }
+        return new Audio(tipo, bytes);
+    }
+
+    /** Pasa el audio a texto con Whisper. Los nombres de su despensa van de pista para que los escriba igual. */
+    private String transcribir(Audio audio, List<String> propios) {
+        org.springframework.util.MultiValueMap<String, Object> form = new org.springframework.util.LinkedMultiValueMap<>();
+        form.add("file", new org.springframework.core.io.ByteArrayResource(audio.bytes()) {
+            @Override public String getFilename() { return "dictado." + audio.extension(); }
+        });
+        form.add("model", modeloVoz);
+        form.add("language", "es");
+        form.add("temperature", "0");
+        form.add("response_format", "json");
+        String pista = pistaVoz(propios);
+        if (!pista.isEmpty()) form.add("prompt", pista);
+        try {
+            Map<?, ?> r = restClient.post()
+                    .uri("/openai/v1/audio/transcriptions")
+                    .contentType(MediaType.MULTIPART_FORM_DATA)
+                    .header("Authorization", "Bearer " + apiKey)
+                    .body(form)
+                    .retrieve()
+                    .body(Map.class);
+            return r != null && r.get("text") instanceof String t ? t.trim() : "";
+        } catch (RestClientResponseException rce) {
+            log.error("Groq (voz) error {}: {}", rce.getStatusCode(), rce.getResponseBodyAsString());
+            if (rce.getStatusCode().value() == 429) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, MENSAJE_SATURADO_VOZ);
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No hemos podido escuchar la grabación. Inténtalo de nuevo.");
+        } catch (Exception e) {
+            log.error("Error transcribiendo audio: {}", e.getMessage(), e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No hemos podido escuchar la grabación. Inténtalo de nuevo.");
+        }
+    }
+
+    /** Pista para Whisper (máx. 224 tokens): unos cuantos nombres de su despensa. */
+    static String pistaVoz(List<String> propios) {
+        StringBuilder sb = new StringBuilder();
+        for (String n : propios) {
+            if (n == null || n.isBlank()) continue;
+            String limpio = n.trim();
+            if (sb.length() + limpio.length() + 2 > 400) break;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(limpio);
+        }
+        return sb.length() == 0 ? "" : "Lo que tengo en casa: " + sb + ".";
+    }
+
+    /** Los nombres de su despensa, para que lo dictado sume a lo que ya tiene. */
+    static String nombresDictado(List<String> propios) {
+        List<String> nombres = propios.stream()
+                .filter(n -> n != null && !n.isBlank())
+                .map(n -> n.trim().length() > 60 ? n.trim().substring(0, 60) : n.trim())
+                .distinct().limit(300).toList();
+        if (nombres.isEmpty()) return "";
+        return "PRODUCTOS QUE YA TIENE EN SU DESPENSA:\n" + String.join(", ", nombres) + "\n" +
+                "- Si lo que dice es uno de estos, usa ESE nombre exactamente como está escrito (dice 'huevos' y en la lista está " +
+                "'Huevo' → 'Huevo'; dice 'pechugas' y está 'Pechuga de pollo' → 'Pechuga de pollo').\n" +
+                "- Respeta las variantes: con 'Leche' y 'Leche sin lactosa' en la lista, 'leche sin lactosa' → 'Leche sin lactosa'.\n" +
+                "- No fuerces parecidos: si no es lo mismo, aplica la regla 2.\n\n";
     }
 
     /**
      * Junta las líneas que son el mismo producto («Huevo» y «Huevos») y, si ya hay uno igual en la
      * despensa, le pone ese nombre. La IA a veces repite producto aunque se le pida que no.
      */
-    static List<Map<String, Object>> juntarConDespensa(Object items, List<String> nombresDespensa) {
+    static List<Map<String, Object>> juntarConDespensa(Object items, List<String> nombresDespensa, int tope) {
         Map<String, Map<String, Object>> juntos = new java.util.LinkedHashMap<>();
         if (!(items instanceof List<?> lista)) return List.of();
         for (Object o : lista) {
             if (!(o instanceof Map<?, ?> m) || !(m.get("nombre") instanceof String nombre) || nombre.isBlank()) continue;
             int cantidad = 1;
             if (m.get("cantidad") instanceof Number n) cantidad = Math.max(1, (int) Math.ceil(n.doubleValue()));
-            // En una foto de casa no se ven 100 botes de nada: cifras así son números leídos de una etiqueta
-            cantidad = Math.min(cantidad, MAX_POR_FOTO);
+            cantidad = Math.min(cantidad, tope);
             String clave = NombresProducto.clave(nombre);
             String nombreFinal = nombre.trim();
             for (String propio : nombresDespensa) {
@@ -263,7 +375,7 @@ public class TicketAnalisisService implements com.blyp.application.port.in.Ticke
                 linea.put("categoria", categoria);
                 juntos.put(clave, linea);
             } else {
-                previa.put("cantidad", Math.min(MAX_POR_FOTO, (Integer) previa.get("cantidad") + cantidad));
+                previa.put("cantidad", Math.min(tope, (Integer) previa.get("cantidad") + cantidad));
             }
         }
         return List.copyOf(juntos.values());
