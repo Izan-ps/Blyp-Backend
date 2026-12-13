@@ -15,14 +15,14 @@ public class PlanesConfig {
 
     public static class Plan {
         private int ticketsMes = 4;
-        /** Fotos de la despensa (nevera, armarios…) que se pueden guardar en 12 meses. */
-        private int fotosAnio = 2;
+        /** Dictados de la despensa (lo que hay en casa, por voz o escrito) que se pueden guardar en 12 meses. */
+        private int dictadosAnio = 2;
         /** Precio tal como se muestra en la web (el cobro real lo define el precio de Stripe). */
         private String precio = "";
         public int getTicketsMes()             { return ticketsMes; }
         public void setTicketsMes(int v)       { this.ticketsMes = v; }
-        public int getFotosAnio()              { return fotosAnio; }
-        public void setFotosAnio(int v)        { this.fotosAnio = v; }
+        public int getDictadosAnio()              { return dictadosAnio; }
+        public void setDictadosAnio(int v)        { this.dictadosAnio = v; }
         public String getPrecio()              { return precio; }
         public void setPrecio(String v)        { this.precio = v; }
     }
@@ -32,8 +32,8 @@ public class PlanesConfig {
         return user.ticketsMes;
     }
 
-    public int getLimiteFotos(String role) {
-        if ("ROLE_PRO".equals(role) || "ROLE_ADMIN".equals(role)) return pro.fotosAnio;
-        return user.fotosAnio;
+    public int getLimiteDictados(String role) {
+        if ("ROLE_PRO".equals(role) || "ROLE_ADMIN".equals(role)) return pro.dictadosAnio;
+        return user.dictadosAnio;
     }
 }

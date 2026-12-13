@@ -326,27 +326,34 @@ class DespensaIntegrationTest {
     }
 
     @Test
-    void fotosDeLaDespensa_dosAlAnio_yLaTerceraNo() throws Exception {
-        String token = registrarYLogin("fotos@blyp.com");
+    void dictado_sinAudioNiTexto_es400() throws Exception {
+        String token = registrarYLogin("dictado-vacio@blyp.com");
+        enviar(token, "/api/tickets/analizar-dictado", """
+                {"texto":"   "}""").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void dictadosDeLaDespensa_dosAlAnio_yElTerceroNo() throws Exception {
+        String token = registrarYLogin("dictados@blyp.com");
         mockMvc.perform(get("/api/tickets/uso").header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.fotos.usados").value(0))
-                .andExpect(jsonPath("$.fotos.limite").value(2));
+                .andExpect(jsonPath("$.dictados.usados").value(0))
+                .andExpect(jsonPath("$.dictados.limite").value(2));
 
         for (int i = 0; i < 2; i++) {
-            enviar(token, "/api/despensa/entradas?foto=true", """
+            enviar(token, "/api/despensa/entradas?dictado=true", """
                     {"items":[{"nombre":"Yogur","cantidad":4}]}""").andExpect(status().isOk());
         }
-        enviar(token, "/api/despensa/entradas?foto=true", """
+        enviar(token, "/api/despensa/entradas?dictado=true", """
                 {"items":[{"nombre":"Yogur","cantidad":4}]}""")
                 .andExpect(status().isTooManyRequests());
         mockMvc.perform(get("/api/tickets/uso").header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.fotos.usados").value(2))
-                .andExpect(jsonPath("$.fotos.proxima").isNotEmpty());
-        // Sin cupo tampoco se puede leer otra foto (ni se llama a la IA)
-        enviar(token, "/api/tickets/analizar-despensa", """
-                {"imagenBase64":"data:image/jpeg;base64,abc"}""")
+                .andExpect(jsonPath("$.dictados.usados").value(2))
+                .andExpect(jsonPath("$.dictados.proxima").isNotEmpty());
+        // Sin cupo tampoco se puede analizar otro dictado (ni se llama a la IA)
+        enviar(token, "/api/tickets/analizar-dictado", """
+                {"texto":"tengo dos quesos y pan"}""")
                 .andExpect(status().isTooManyRequests());
-        // La tercera no ha sumado nada
+        // El tercero no ha sumado nada
         mockMvc.perform(get("/api/despensa").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$[0].cantidad").value(8));
         // Lo normal sigue funcionando

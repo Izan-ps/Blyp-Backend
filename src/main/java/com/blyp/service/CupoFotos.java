@@ -12,7 +12,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Cupo de fotos de la despensa: un número por cada 12 meses (no por año natural, para que quien
+ * Cupo de dictados de la despensa (antes eran fotos; la tabla y los nombres internos siguen siendo «fotos»): un número por cada 12 meses (no por año natural, para que quien
  * empieza en diciembre no lo pierda en enero). Igual que los tickets, solo cuenta la foto que se guarda
  * y el cupo es uno por casa.
  */
@@ -36,10 +36,10 @@ public class CupoFotos {
         LocalDate hoy = LocalDate.now();
         List<FotoDespensa> ultimas = fotos.findByUsuarioIdAndFechaGreaterThanEqualOrderByFechaAsc(
                 duenoCasa.getId(), hoy.minusYears(1).plusDays(1));
-        int limite = planes.getLimiteFotos(duenoCasa.getRole().name());
+        int limite = planes.getLimiteDictados(duenoCasa.getRole().name());
         LocalDate proxima = null;
         if (ultimas.size() >= limite && !ultimas.isEmpty()) {
-            // La foto que libera hueco es la que hace que sobren: con 2 de límite y 2 usadas, la más antigua
+            // El dictado que libera hueco es la que hace que sobren: con 2 de límite y 2 usadas, la más antigua
             proxima = ultimas.get(ultimas.size() - limite).getFecha().plusYears(1);
         }
         return new Uso(ultimas.size(), limite, proxima);
@@ -49,10 +49,10 @@ public class CupoFotos {
         Uso u = uso(duenoCasa);
         if (u.agotado()) {
             String cuando = u.proxima() != null
-                    ? " El " + u.proxima().getDayOfMonth() + "/" + u.proxima().getMonthValue() + "/" + u.proxima().getYear() + " vuelves a tener una."
+                    ? " El " + u.proxima().getDayOfMonth() + "/" + u.proxima().getMonthValue() + "/" + u.proxima().getYear() + " vuelves a tener uno."
                     : "";
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Ya has usado las " + u.limite() + " fotos de la despensa de este año." + cuando);
+                    "Ya has usado los " + u.limite() + " dictados de la despensa de este año." + cuando);
         }
     }
 

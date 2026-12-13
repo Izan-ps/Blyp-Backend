@@ -74,14 +74,14 @@ public class DespensaService implements DespensaUseCase {
         return registrarEntrada(email, request, false);
     }
 
-    /** {@code fotoDespensa}: lo que se guarda viene de una foto de la despensa y gasta una del cupo anual. */
+    /** {@code dictado}: lo que se guarda viene de un dictado de la despensa y gasta uno del cupo anual. */
     @Override
     @Transactional
-    public List<ProductoDto> registrarEntrada(String email, EntradaRequest request, boolean fotoDespensa) {
+    public List<ProductoDto> registrarEntrada(String email, EntradaRequest request, boolean dictado) {
         Usuario usuario = propietarios.usuario(email);
         Nevera despensa = propietarios.despensaBloqueada(usuario);
         Movimiento.Origen origen = request.origenOManual();
-        if (fotoDespensa) cupoFotos.comprobar(usuario);
+        if (dictado) cupoFotos.comprobar(usuario);
 
         // Agrupa líneas repetidas (p. ej. dos "Leche" en el mismo ticket) para hacer un solo movimiento
         Map<String, EntradaRequest.Linea> agrupadas = new LinkedHashMap<>();
@@ -118,7 +118,7 @@ public class DespensaService implements DespensaUseCase {
         }
 
         if (origen == Movimiento.Origen.TICKET) guardarTicket(usuario, request);
-        if (fotoDespensa) cupoFotos.registrar(usuario);
+        if (dictado) cupoFotos.registrar(usuario);
         return resultado;
     }
 
